@@ -11,6 +11,7 @@ static const struct {
     {"Audio", InfraredSceneUniversalAudio},
     {"Projectors", InfraredSceneUniversalProjector},
     {"A/C", InfraredSceneUniversalAC},
+    {"Fans", InfraredSceneUniversalFan},
 };
 
 typedef struct {
@@ -28,13 +29,13 @@ static void infrared_kinetic_remotes_draw(Canvas* canvas, void* model) {
 
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < COUNT_OF(destinations); ++i) {
-        const int32_t y = 20 + i * 18;
+        const int32_t y = 19 + i * 16;
         if(i == selected) {
-            elements_slightly_rounded_box(canvas, 3, y, 58, 16);
+            elements_slightly_rounded_box(canvas, 3, y, 58, 14);
             canvas_set_color(canvas, ColorWhite);
-            canvas_draw_icon(canvas, 54, y + 5, &I_ButtonRightSmall_3x5);
+            canvas_draw_icon(canvas, 54, y + 4, &I_ButtonRightSmall_3x5);
         }
-        canvas_draw_str(canvas, 7, y + 11, destinations[i].label);
+        canvas_draw_str(canvas, 7, y + 10, destinations[i].label);
         canvas_set_color(canvas, ColorBlack);
     }
 

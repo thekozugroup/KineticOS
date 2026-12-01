@@ -233,6 +233,7 @@ static InfraredApp* infrared_alloc(void) {
 
     infrared->button_panel = button_panel_alloc();
     infrared->progress = infrared_progress_view_alloc();
+    infrared->kinetic_preset_view = NULL;
 
     return infrared;
 }
@@ -241,6 +242,9 @@ static void infrared_free(InfraredApp* infrared) {
     furi_assert(infrared);
 
     furi_thread_join(infrared->task_thread);
+    if(infrared->kinetic_preset_view) {
+        scene_manager_stop(infrared->scene_manager);
+    }
     furi_thread_free(infrared->task_thread);
 
     ViewDispatcher* view_dispatcher = infrared->view_dispatcher;

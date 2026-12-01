@@ -14,6 +14,7 @@ typedef struct {
     const Icon* kinetic_icon;
 } InfraredUniversalButton;
 
+// Use zero stock rows for presets that use the portrait grid in both menus.
 void infrared_scene_universal_common_add_buttons(
     InfraredApp* infrared,
     const InfraredUniversalButton* buttons,

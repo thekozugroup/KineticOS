@@ -147,7 +147,8 @@ void infrared_scene_universal_common_add_buttons(
     size_t stock_rows,
     const char* title) {
     ButtonPanel* panel = infrared->button_panel;
-    if(infrared->kinetic_remotes) {
+    const bool use_grid = infrared->kinetic_remotes || stock_rows == 0;
+    if(use_grid) {
         infrared->kinetic_preset_view =
             infrared_kinetic_preset_alloc(infrared, buttons, button_count, title);
     } else {
@@ -156,7 +157,7 @@ void infrared_scene_universal_common_add_buttons(
 
     for(size_t i = 0; i < button_count; ++i) {
         const InfraredUniversalButton* button = &buttons[i];
-        if(!infrared->kinetic_remotes) {
+        if(!use_grid) {
             button_panel_add_item(
                 panel,
                 i,
@@ -212,8 +213,8 @@ static int32_t infrared_scene_universal_common_task_callback(void* context) {
 void infrared_scene_universal_common_on_enter(void* context) {
     InfraredApp* infrared = context;
     view_set_orientation(view_stack_get_view(infrared->view_stack), ViewOrientationVertical);
-    View* panel = infrared->kinetic_remotes ? infrared->kinetic_preset_view :
-                                              button_panel_get_view(infrared->button_panel);
+    View* grid = infrared->kinetic_preset_view;
+    View* panel = grid ? grid : button_panel_get_view(infrared->button_panel);
     view_stack_add_view(infrared->view_stack, panel);
 
     // Load universal remote data in background
@@ -362,16 +363,16 @@ bool infrared_scene_universal_common_on_event(void* context, SceneManagerEvent e
 
 void infrared_scene_universal_common_on_exit(void* context) {
     InfraredApp* infrared = context;
-    if(infrared->kinetic_remotes && infrared_brute_force_is_started(infrared->brute_force)) {
+    View* grid = infrared->kinetic_preset_view;
+    if(grid && infrared_brute_force_is_started(infrared->brute_force)) {
         infrared_brute_force_stop(infrared->brute_force);
         infrared_scene_universal_common_hide_popup(infrared);
     }
-    View* panel = infrared->kinetic_remotes ? infrared->kinetic_preset_view :
-                                              button_panel_get_view(infrared->button_panel);
+    View* panel = grid ? grid : button_panel_get_view(infrared->button_panel);
     view_stack_remove_view(infrared->view_stack, panel);
     infrared_brute_force_reset(infrared->brute_force);
-    if(infrared->kinetic_remotes) {
-        view_free(panel);
+    if(grid) {
+        view_free(grid);
         infrared->kinetic_preset_view = NULL;
     } else {
         button_panel_reset(infrared->button_panel);
