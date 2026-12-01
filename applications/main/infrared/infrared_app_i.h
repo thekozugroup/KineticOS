@@ -123,6 +123,8 @@ struct InfraredApp {
     ButtonPanel* button_panel; /**< Standard view for displaying control panels. */
     Loading* loading; /**< Standard view for informing about long operations. */
     InfraredProgressView* progress; /**< Custom view for showing brute force progress. */
+    bool kinetic_remotes;
+    View* kinetic_pause_hint;
 
     FuriThread* task_thread; /**< Pointer to a FuriThread instance for concurrent tasks. */
     FuriString* file_path; /**< Full path to the currently loaded file. */
@@ -149,9 +151,11 @@ typedef enum {
     InfraredViewMove,
     InfraredViewLoading,
     InfraredViewQuickRemote,
+    InfraredViewKineticRemotes,
 } InfraredView;
 
 void infrared_quick_remote_run(InfraredApp* infrared);
+void infrared_kinetic_remotes_run(InfraredApp* infrared);
 
 /**
  * @brief Enumeration of all notification message types.

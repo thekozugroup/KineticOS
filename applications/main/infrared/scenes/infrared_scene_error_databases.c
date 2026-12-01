@@ -4,9 +4,20 @@ void infrared_scene_error_databases_on_enter(void* context) {
     InfraredApp* infrared = context;
     Popup* popup = infrared->popup;
 
-    popup_set_icon(popup, 5, 11, &I_SDQuestion_35x43);
-    popup_set_text(
-        popup, "Function requires\nSD card with fresh\ndatabases.", 47, 17, AlignLeft, AlignTop);
+    if(infrared->kinetic_remotes) {
+        view_set_orientation(popup_get_view(popup), ViewOrientationVertical);
+        popup_set_icon(popup, 14, 23, &I_SDQuestion_35x43);
+        popup_set_text(popup, "Update IR\npresets on SD", 32, 77, AlignCenter, AlignTop);
+    } else {
+        popup_set_icon(popup, 5, 11, &I_SDQuestion_35x43);
+        popup_set_text(
+            popup,
+            "Function requires\nSD card with fresh\ndatabases.",
+            47,
+            17,
+            AlignLeft,
+            AlignTop);
+    }
 
     popup_set_context(popup, context);
     popup_set_callback(popup, infrared_popup_closed_callback);
@@ -17,17 +28,15 @@ void infrared_scene_error_databases_on_enter(void* context) {
 
 bool infrared_scene_error_databases_on_event(void* context, SceneManagerEvent event) {
     InfraredApp* infrared = context;
-    bool consumed = false;
-
-    if(event.type == SceneManagerEventTypeCustom) {
-        if(event.event == InfraredCustomEventTypePopupClosed) {
-            scene_manager_search_and_switch_to_previous_scene(
-                infrared->scene_manager, InfraredSceneUniversal);
-            consumed = true;
-        }
+    if((event.type == SceneManagerEventTypeCustom &&
+        event.event == InfraredCustomEventTypePopupClosed) ||
+       (infrared->kinetic_remotes && event.type == SceneManagerEventTypeBack)) {
+        scene_manager_search_and_switch_to_previous_scene(
+            infrared->scene_manager,
+            infrared->kinetic_remotes ? InfraredSceneKineticRemotes : InfraredSceneUniversal);
+        return true;
     }
-
-    return consumed;
+    return false;
 }
 
 void infrared_scene_error_databases_on_exit(void* context) {

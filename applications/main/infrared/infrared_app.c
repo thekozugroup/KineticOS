@@ -584,9 +584,10 @@ void infrared_popup_closed_callback(void* context) {
 int32_t infrared_app(void* p) {
     InfraredApp* infrared = infrared_alloc();
 
+    infrared->kinetic_remotes = p && strcmp(p, "kinetic-remotes") == 0;
     infrared_load_settings(infrared);
-    if(p && strcmp(p, "sonic-remotes") == 0) {
-        infrared_quick_remote_run(infrared);
+    if(infrared->kinetic_remotes) {
+        infrared_kinetic_remotes_run(infrared);
         furi_record_close(RECORD_STORAGE);
         goto cleanup;
     }

@@ -1,70 +1,25 @@
-#include "../infrared_app_i.h"
-
 #include "common/infrared_scene_universal_common.h"
 
 void infrared_scene_universal_projector_on_enter(void* context) {
     InfraredApp* infrared = context;
-    ButtonPanel* button_panel = infrared->button_panel;
-    InfraredBruteForce* brute_force = infrared->brute_force;
+    static const InfraredUniversalButton buttons[] = {
+        {"Power", "Power", 0, 0, 6, 23, &I_power_19x20, &I_power_hover_19x20},
+        {"Mute", "Mute", 1, 0, 39, 23, &I_mute_19x20, &I_mute_hover_19x20},
+        {"Vol_up", "Vol +", 0, 1, 20, 59, &I_volup_24x21, &I_volup_hover_24x21},
+        {"Vol_dn", "Vol -", 0, 2, 20, 93, &I_voldown_24x21, &I_voldown_hover_24x21},
+    };
 
-    infrared_brute_force_set_db_filename(brute_force, EXT_PATH("infrared/assets/projector.ir"));
-
-    button_panel_reserve(button_panel, 2, 3);
-    uint32_t i = 0;
-    button_panel_add_item(
-        button_panel,
-        i,
-        0,
-        0,
-        6,
-        23,
-        &I_power_19x20,
-        &I_power_hover_19x20,
-        infrared_scene_universal_common_item_callback,
-        context);
-    button_panel_add_icon(button_panel, 4, 45, &I_power_text_24x5);
-    infrared_brute_force_add_record(brute_force, i++, "Power");
-    button_panel_add_item(
-        button_panel,
-        i,
-        1,
-        0,
-        39,
-        23,
-        &I_mute_19x20,
-        &I_mute_hover_19x20,
-        infrared_scene_universal_common_item_callback,
-        context);
-    button_panel_add_icon(button_panel, 39, 45, &I_mute_text_19x5);
-    infrared_brute_force_add_record(brute_force, i++, "Mute");
-    button_panel_add_item(
-        button_panel,
-        i,
-        0,
-        1,
-        20,
-        59,
-        &I_volup_24x21,
-        &I_volup_hover_24x21,
-        infrared_scene_universal_common_item_callback,
-        context);
-    infrared_brute_force_add_record(brute_force, i++, "Vol_up");
-
-    button_panel_add_item(
-        button_panel,
-        i,
-        0,
-        2,
-        20,
-        93,
-        &I_voldown_24x21,
-        &I_voldown_hover_24x21,
-        infrared_scene_universal_common_item_callback,
-        context);
-    infrared_brute_force_add_record(brute_force, i++, "Vol_dn");
-
-    button_panel_add_label(button_panel, 10, 11, FontPrimary, "Projector");
-    button_panel_add_icon(button_panel, 17, 72, &I_vol_ac_text_30x30);
+    infrared_brute_force_set_db_filename(
+        infrared->brute_force, EXT_PATH("infrared/assets/projector.ir"));
+    infrared_scene_universal_common_add_buttons(
+        infrared, buttons, COUNT_OF(buttons), 3, "Projector");
+    if(!infrared->kinetic_remotes) {
+        ButtonPanel* panel = infrared->button_panel;
+        button_panel_add_icon(panel, 4, 45, &I_power_text_24x5);
+        button_panel_add_icon(panel, 39, 45, &I_mute_text_19x5);
+        button_panel_add_icon(panel, 17, 72, &I_vol_ac_text_30x30);
+        button_panel_add_label(panel, 10, 11, FontPrimary, "Projector");
+    }
 
     infrared_scene_universal_common_on_enter(context);
 }
