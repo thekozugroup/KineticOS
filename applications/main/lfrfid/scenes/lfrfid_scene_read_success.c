@@ -8,10 +8,11 @@ void lfrfid_scene_read_success_on_enter(void* context) {
     const char* protocol = protocol_dict_get_name(app->dict, app->protocol_id);
 
     if(app->sonic_read) {
-        widget_add_string_element(widget, 32, 16, AlignCenter, AlignBottom, FontPrimary, "Tag found");
-        widget_add_text_box_element(widget, 2, 38, 60, 45, AlignCenter, AlignTop, protocol, true);
+        widget_add_string_element(widget, 32, 12, AlignCenter, AlignTop, FontPrimary, "Tag found");
+        widget_add_icon_element(widget, 20, 33, &I_SonicFlipperCheck_24x24);
+        widget_add_text_box_element(widget, 2, 60, 60, 32, AlignCenter, AlignTop, protocol, true);
         widget_add_string_element(
-            widget, 32, 102, AlignCenter, AlignBottom, FontSecondary, "Back to exit");
+            widget, 32, 98, AlignCenter, AlignTop, FontSecondary, "Back to exit");
         widget_add_button_element(widget, GuiButtonTypeCenter, "Retry", lfrfid_widget_callback, app);
         notification_message_block(app->notifications, &sequence_set_green_255);
         view_dispatcher_switch_to_view(app->view_dispatcher, LfRfidViewWidget);

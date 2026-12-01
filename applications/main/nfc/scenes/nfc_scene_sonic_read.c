@@ -18,8 +18,8 @@ static void nfc_scene_sonic_read_dialog_callback(DialogExResult result, void* co
 static void nfc_scene_sonic_read_start_scan(NfcApp* nfc) {
     DialogEx* dialog = nfc->dialog_ex;
     dialog_ex_set_header(dialog, "Read NFC", 32, 12, AlignCenter, AlignTop);
-    dialog_ex_set_icon(dialog, 2, 28, &I_NFC_manual_60x50);
-    dialog_ex_set_text(dialog, "Hold a tag to\nFlipper's back", 32, 86, AlignCenter, AlignTop);
+    dialog_ex_set_icon(dialog, 20, 33, &I_SonicFlipperCard_24x24);
+    dialog_ex_set_text(dialog, "Hold a tag to\nFlipper's back", 32, 68, AlignCenter, AlignTop);
     dialog_ex_set_center_button_text(dialog, NULL);
 
     nfc_detected_protocols_reset(nfc->detected_protocols);
@@ -66,8 +66,8 @@ bool nfc_scene_sonic_read_on_event(void* context, SceneManagerEvent event) {
 
         DialogEx* dialog = nfc->dialog_ex;
         dialog_ex_set_header(dialog, "Tag found", 32, 12, AlignCenter, AlignTop);
-        dialog_ex_set_icon(dialog, 22, 30, &I_check_big_20x17);
-        dialog_ex_set_text(dialog, furi_string_get_cstr(text), 32, 54, AlignCenter, AlignTop);
+        dialog_ex_set_icon(dialog, 20, 33, &I_SonicFlipperCheck_24x24);
+        dialog_ex_set_text(dialog, furi_string_get_cstr(text), 32, 60, AlignCenter, AlignTop);
         dialog_ex_set_center_button_text(dialog, "Again");
         furi_string_free(text);
         return true;
