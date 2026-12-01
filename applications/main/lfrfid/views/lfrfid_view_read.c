@@ -20,7 +20,7 @@ static void lfrfid_view_read_draw_callback(Canvas* canvas, void* _model) {
     if(canvas_width(canvas) < canvas_height(canvas)) {
         canvas_set_font(canvas, FontPrimary);
         canvas_draw_str_aligned(canvas, 32, 12, AlignCenter, AlignTop, "Read RFID");
-        canvas_draw_icon(canvas, 20, 33, &I_SonicFlipperCard_24x24);
+        canvas_draw_icon(canvas, 20, 33, &I_KineticTagCard_24x24);
         canvas_set_font(canvas, FontSecondary);
         canvas_draw_str_aligned(canvas, 32, 68, AlignCenter, AlignTop, "Hold a tag to");
         canvas_draw_str_aligned(canvas, 32, 79, AlignCenter, AlignTop, "Flipper's back");

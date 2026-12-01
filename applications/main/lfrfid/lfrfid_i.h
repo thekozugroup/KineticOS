@@ -93,7 +93,7 @@ struct LfRfid {
     ProtocolId protocol_id;
     ProtocolId protocol_id_next;
     LFRFIDWorkerReadType read_type;
-    bool sonic_read;
+    bool kinetic_read;
 
     uint8_t* old_key_data;
     uint8_t* new_key_data;

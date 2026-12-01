@@ -172,11 +172,11 @@ static void lfrfid_free(LfRfid* lfrfid) {
 int32_t lfrfid_app(void* p) {
     LfRfid* app = lfrfid_alloc();
     char* args = p;
-    app->sonic_read = args && strcmp(args, "sonic-read") == 0;
+    app->kinetic_read = args && strcmp(args, "kinetic-read") == 0;
 
     lfrfid_make_app_folder(app);
 
-    if(app->sonic_read) {
+    if(app->kinetic_read) {
         app->read_type = LFRFIDWorkerReadTypeAuto;
         view_set_orientation(lfrfid_view_read_get_view(app->read_view), ViewOrientationVertical);
         view_set_orientation(widget_get_view(app->widget), ViewOrientationVertical);

@@ -108,15 +108,15 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
     if(event.type == SceneManagerEventTypeCustom) {
         switch(event.event) {
         case DesktopMainEventReadNfc:
-            loader_start_detached_with_gui_error(desktop->loader, "NFC", "sonic-read");
+            loader_start_detached_with_gui_error(desktop->loader, "NFC", "kinetic-read");
             consumed = true;
             break;
         case DesktopMainEventReadRfid:
-            loader_start_detached_with_gui_error(desktop->loader, "125 kHz RFID", "sonic-read");
+            loader_start_detached_with_gui_error(desktop->loader, "125 kHz RFID", "kinetic-read");
             consumed = true;
             break;
         case DesktopMainEventOpenRemotes:
-            loader_start_detached_with_gui_error(desktop->loader, "Infrared", "sonic-remotes");
+            loader_start_detached_with_gui_error(desktop->loader, "Infrared", "kinetic-remotes");
             consumed = true;
             break;
         case DesktopMainEventOpenMenu:

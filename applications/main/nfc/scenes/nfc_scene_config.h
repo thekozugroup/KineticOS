@@ -78,4 +78,4 @@ ADD_SCENE(nfc, felica_more_info, FelicaMoreInfo)
 ADD_SCENE(nfc, felica_system, FelicaSystem)
 
 ADD_SCENE(nfc, generate_info, GenerateInfo)
-ADD_SCENE(nfc, sonic_read, SonicRead)
+ADD_SCENE(nfc, kinetic_read, KineticRead)

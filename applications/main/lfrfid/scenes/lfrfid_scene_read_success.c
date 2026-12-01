@@ -7,9 +7,9 @@ void lfrfid_scene_read_success_on_enter(void* context) {
     Widget* widget = app->widget;
     const char* protocol = protocol_dict_get_name(app->dict, app->protocol_id);
 
-    if(app->sonic_read) {
+    if(app->kinetic_read) {
         widget_add_string_element(widget, 32, 12, AlignCenter, AlignTop, FontPrimary, "Tag found");
-        widget_add_icon_element(widget, 20, 33, &I_SonicFlipperCheck_24x24);
+        widget_add_icon_element(widget, 20, 33, &I_KineticTagCheck_24x24);
         widget_add_text_box_element(widget, 2, 60, 60, 32, AlignCenter, AlignTop, protocol, true);
         widget_add_string_element(
             widget, 32, 98, AlignCenter, AlignTop, FontSecondary, "Back to exit");
@@ -67,7 +67,7 @@ bool lfrfid_scene_read_success_on_event(void* context, SceneManagerEvent event) 
     SceneManager* scene_manager = app->scene_manager;
     bool consumed = false;
 
-    if(app->sonic_read) {
+    if(app->kinetic_read) {
         if(event.type == SceneManagerEventTypeBack) {
             scene_manager_stop(scene_manager);
             view_dispatcher_stop(app->view_dispatcher);
