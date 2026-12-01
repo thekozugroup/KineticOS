@@ -1,0 +1,37 @@
+# KineticOS preview
+
+Open [the interactive preview](index.html) in a browser. It runs offline. Use the on-screen D-pad or use the arrow keys, Enter, and Esc or Backspace. The preview uses demo tags, remote commands, and USB requests.
+
+Press Back three times to unlock. Hold Up from the launcher or saver for the lock menu. Back from the launcher opens the saver, and OK returns to the launcher. **Try demo PIN** shows the stock PIN flow in the browser.
+
+| Launcher | What opens |
+| --- | --- |
+| Read NFC | Portrait NFC technology reader |
+| Read RFID | Portrait 125 kHz RFID reader |
+| Remotes | Saved remotes and universal presets for TVs, audio, projectors, A/C, and fans |
+| 2FA Key | Portrait USB U2F security key |
+| Advanced | Direct entries for full NFC, RFID, Infrared, Sub-GHz, iButton, GPIO, Apps, and Settings via the full menu |
+
+Remotes uses a two-column grid. The focused command's name is shown below it, and long saved names scroll. Press OK to transmit. On a universal preset, OK starts the stock search. OK pauses the search, and Back stops it while running.
+
+2FA Key uses the stock USB U2F application. Press OK once the host asks to register or sign in. It supports services that accept U2F as a second factor. The emulator uses test keys, so its registration signature cannot validate against the real device's attestation certificate. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
+
+The two-eye ball appears on the lock screen and saver. The native KineticOS heading uses a 58 × 11 one-bit Doto bitmap. Stock UI fonts are used for controls and device results. [Doto source](https://github.com/oliverlalan/Doto/tree/1c587f2eed62cb257055540ac2a15f356070414f) · [Pixelarticons source](https://github.com/halfmage/pixelarticons/commit/c9ecc2da61afde85dbe539025e3d931c6152ad75)
+
+## Native firmware emulator
+
+This Mac has [FlipperZeroEmu v0.1.0](https://github.com/KaraZajac/FlipperZeroEmu) installed in the local development cache. Run these commands from the KineticOS checkout.
+
+```sh
+tool_cache="$HOME/Library/Caches/AI-Development/KineticOS"
+emu="$tool_cache/emu-v0.1.0/flipperemu"
+export PATH="$tool_cache/fbt-1.5.1/toolchain/current/bin:/opt/homebrew/sbin:$PATH"
+"$emu" -d demo run --headless --detach --audio none -f "$PWD/dist/kineticos-f7-update.tgz"
+"$emu" -d demo wait --timeout 20
+"$emu" -d demo shot --text
+"$emu" -d demo stop
+```
+
+The emulator expects the physical Flipper buttons. In the upright view, emulator Left moves up, Right moves down, Up moves right, and Down moves left. Stock tools and third-party apps retain their own orientation. The emulator's named demo device and virtual microSD live in `$tool_cache/emu-v0.1.0/devices/demo`.
+
+The browser gallery includes actual 64 × 128 firmware captures. Run the state checks with `node tools/kineticos-preview/self-test.cjs`. See the [firmware and app porting plan](../../documentation/KineticOS.md).
