@@ -3,10 +3,15 @@
 #include <furi.h>
 #include <gui/elements.h>
 #include <math.h>
+#include <string.h>
+#include <strings.h>
 
-#define INFRARED_QUICK_ROWS  8U
-#define INFRARED_QUICK_ROW_H 12U
-#define INFRARED_QUICK_TOP   17U
+#define INFRARED_QUICK_COLUMNS 2U
+#define INFRARED_QUICK_ROWS    3U
+#define INFRARED_QUICK_ROW_H   28U
+#define INFRARED_QUICK_CELL_H  26U
+#define INFRARED_QUICK_ICON    24U
+#define INFRARED_QUICK_TOP     18U
 
 #define INFRARED_QUICK_SCROLL_MS    250U
 #define INFRARED_QUICK_SCROLL_DELAY 3U
@@ -14,6 +19,7 @@
 typedef struct {
     const InfraredRemote* remote;
     size_t selected;
+    size_t first_row;
     size_t title_scroll;
     size_t command_scroll;
     bool send_failed;
@@ -24,6 +30,84 @@ typedef struct {
     View* view;
 } InfraredQuickRemote;
 
+static const Icon* infrared_quick_remote_icon(const char* name) {
+    static const struct {
+        const Icon* icon;
+        const char* names[8];
+    } icons[] = {
+        {&I_KineticRemote_power_24x24,
+         {"power", "pwr", "on", "poweron", "pwron", "powertoggle", "on/off", "onoff"}},
+        {&I_KineticRemote_power_off_24x24, {"off", "poweroff", "pwroff", "turnoff"}},
+        {&I_KineticRemote_volume_3_24x24,
+         {"volup", "volumeup", "vol+", "volume+", "volplus", "volumeplus"}},
+        {&I_KineticRemote_volume_1_24x24,
+         {"voldn",
+          "voldown",
+          "volumedn",
+          "volumedown",
+          "vol-",
+          "volume-",
+          "volminus",
+          "volumeminus"}},
+        {&I_KineticRemote_volume_x_24x24, {"mute", "volmute", "volumemute", "mutetoggle"}},
+        {&I_KineticRemote_chevron_up_2_24x24,
+         {"chnext", "chup", "ch+", "channelnext", "channelup", "channel+"}},
+        {&I_KineticRemote_chevron_down_2_24x24,
+         {"chprev", "chdn", "chdown", "ch-", "channelprev", "channeldn", "channeldown", "channel-"}},
+        {&I_KineticRemote_arrow_up_24x24, {"up", "arrowup", "uparrow", "cursorup", "dpadup"}},
+        {&I_KineticRemote_arrow_down_24x24,
+         {"down", "arrowdown", "downarrow", "cursordown", "dpaddown"}},
+        {&I_KineticRemote_arrow_left_24x24,
+         {"left", "arrowleft", "leftarrow", "cursorleft", "dpadleft"}},
+        {&I_KineticRemote_arrow_right_24x24,
+         {"right", "arrowright", "rightarrow", "cursorright", "dpadright"}},
+        {&I_KineticRemote_check_24x24, {"ok", "enter", "select", "confirm"}},
+        {&I_KineticRemote_corner_up_left_24x24, {"back", "return", "exit"}},
+        {&I_KineticRemote_menu_24x24, {"menu", "settings", "options"}},
+        {&I_KineticRemote_home_24x24, {"home"}},
+        {&I_KineticRemote_login_24x24,
+         {"input", "source", "inputselect", "tvinput", "av", "hdmi"}},
+        {&I_KineticRemote_circle_info_24x24, {"info", "display"}},
+        {&I_KineticRemote_bulletlist_24x24, {"guide", "epg"}},
+        {&I_KineticRemote_play_24x24, {"play", "playpause", "play/pause"}},
+        {&I_KineticRemote_pause_solid_24x24, {"pause"}},
+        {&I_KineticRemote_stop_solid_24x24, {"stop"}},
+        {&I_KineticRemote_circle_24x24, {"record", "rec"}},
+        {&I_KineticRemote_arrow_bar_right_24x24,
+         {"next", "nexttrack", "tracknext", "skipnext", "skipforward"}},
+        {&I_KineticRemote_arrow_bar_left_24x24,
+         {"prev", "previous", "prevtrack", "previoustrack", "trackprev", "skipprev", "skipback"}},
+        {&I_KineticRemote_chevron_right_2_24x24, {"fastforward", "forward", "ff", "fwd", "ffwd"}},
+        {&I_KineticRemote_chevron_left_2_24x24, {"rewind", "rew", "rw", "rwd"}},
+        {&I_KineticRemote_snowflake_solid_24x24, {"coolhi", "coolhigh"}},
+        {&I_KineticRemote_snowflake_24x24, {"cool", "coollo", "coollow"}},
+        {&I_KineticRemote_sun_solid_24x24, {"heathi", "heathigh"}},
+        {&I_KineticRemote_sun_24x24, {"heat", "heatlo", "heatlow"}},
+        {&I_KineticRemote_waves_arrow_down_24x24, {"dh", "dry", "dehumidify"}},
+    };
+    const Icon* fallback = &I_KineticRemote_circle_question_24x24;
+    char key[INFRARED_MAX_BUTTON_NAME_LENGTH + 1];
+    size_t length = 0;
+    const char* end = name + strlen(name);
+    while(end > name && strchr(" _\t", end[-1]))
+        --end;
+
+    // A trailing minus means decrease, while an internal hyphen separates words.
+    for(; name < end; ++name) {
+        if(strchr(" _\t", *name) || (*name == '-' && name + 1 < end)) continue;
+        if(length == sizeof(key) - 1) return fallback;
+        key[length++] = *name;
+    }
+    key[length] = '\0';
+
+    for(size_t i = 0; i < COUNT_OF(icons); ++i) {
+        for(size_t j = 0; j < COUNT_OF(icons[i].names) && icons[i].names[j]; ++j) {
+            if(strcasecmp(key, icons[i].names[j]) == 0) return icons[i].icon;
+        }
+    }
+    return fallback;
+}
+
 static size_t infrared_quick_remote_scroll_offset(size_t steps) {
     return MAX(steps, INFRARED_QUICK_SCROLL_DELAY) - INFRARED_QUICK_SCROLL_DELAY;
 }
@@ -31,10 +115,14 @@ static size_t infrared_quick_remote_scroll_offset(size_t steps) {
 static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
     const InfraredQuickRemoteModel* model = context;
     const size_t count = infrared_remote_get_signal_count(model->remote);
-    const size_t first = model->selected / INFRARED_QUICK_ROWS * INFRARED_QUICK_ROWS;
+    const size_t first = model->first_row * INFRARED_QUICK_COLUMNS;
+    const size_t row_count = (count + INFRARED_QUICK_COLUMNS - 1) / INFRARED_QUICK_COLUMNS;
     const uint8_t width = canvas_width(canvas);
-    const bool show_scrollbar = count > INFRARED_QUICK_ROWS;
-    const uint8_t row_width = width - (show_scrollbar ? 4 : 0);
+    const uint8_t column_width = (width - 4) / INFRARED_QUICK_COLUMNS;
+    const uint8_t cell_width = column_width - 2;
+    const uint8_t grid_height =
+        (INFRARED_QUICK_ROWS - 1) * INFRARED_QUICK_ROW_H + INFRARED_QUICK_CELL_H;
+    const uint8_t footer = INFRARED_QUICK_TOP + INFRARED_QUICK_ROWS * INFRARED_QUICK_ROW_H + 1;
     const size_t title_scroll = infrared_quick_remote_scroll_offset(model->title_scroll);
     const size_t command_scroll = infrared_quick_remote_scroll_offset(model->command_scroll);
 
@@ -44,32 +132,41 @@ static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
     elements_scrollable_text_line(canvas, 3, 12, width - 6, label, title_scroll, false);
     canvas_draw_line(canvas, 0, 15, width - 1, 15);
 
-    canvas_set_font(canvas, FontSecondary);
-    for(size_t i = first; i < MIN(count, first + INFRARED_QUICK_ROWS); ++i) {
-        const uint8_t y = INFRARED_QUICK_TOP + (i - first) * INFRARED_QUICK_ROW_H;
-        const bool selected = i == model->selected;
-        if(selected) {
-            elements_slightly_rounded_box(canvas, 0, y, row_width, INFRARED_QUICK_ROW_H);
+    canvas_set_bitmap_mode(canvas, true);
+    for(size_t i = first; i < MIN(count, first + INFRARED_QUICK_ROWS * INFRARED_QUICK_COLUMNS);
+        ++i) {
+        const uint8_t x = 2 + (i % INFRARED_QUICK_COLUMNS) * column_width;
+        const uint8_t y =
+            INFRARED_QUICK_TOP + ((i - first) / INFRARED_QUICK_COLUMNS) * INFRARED_QUICK_ROW_H;
+        if(i == model->selected) {
+            elements_slightly_rounded_box(canvas, x, y, cell_width, INFRARED_QUICK_CELL_H);
             canvas_set_color(canvas, ColorWhite);
+        } else {
+            elements_slightly_rounded_frame(canvas, x, y, cell_width, INFRARED_QUICK_CELL_H);
         }
-        furi_string_set(label, infrared_remote_get_signal_name(model->remote, i));
-        elements_scrollable_text_line(
-            canvas, 3, y + 9, row_width - 6, label, selected ? command_scroll : 0, !selected);
+        canvas_draw_icon(
+            canvas,
+            x + (cell_width - INFRARED_QUICK_ICON) / 2,
+            y + (INFRARED_QUICK_CELL_H - INFRARED_QUICK_ICON) / 2,
+            infrared_quick_remote_icon(infrared_remote_get_signal_name(model->remote, i)));
         canvas_set_color(canvas, ColorBlack);
     }
-    furi_string_free(label);
-
-    if(show_scrollbar) {
+    canvas_set_bitmap_mode(canvas, false);
+    if(row_count > INFRARED_QUICK_ROWS) {
         elements_scrollbar_pos(
             canvas,
             width,
             INFRARED_QUICK_TOP,
-            INFRARED_QUICK_ROWS * INFRARED_QUICK_ROW_H,
-            model->selected,
-            count);
+            grid_height,
+            model->selected / INFRARED_QUICK_COLUMNS,
+            row_count);
     }
 
-    canvas_draw_line(canvas, 0, 115, width - 1, 115);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_line(canvas, 0, footer, width - 1, footer);
+    furi_string_set(label, infrared_remote_get_signal_name(model->remote, model->selected));
+    elements_scrollable_text_line(canvas, 3, footer + 11, width - 6, label, command_scroll, false);
+    furi_string_free(label);
     canvas_draw_str(canvas, 3, 125, model->send_failed ? "Failed" : "OK Send");
     canvas_draw_str_aligned(canvas, width - 3, 125, AlignRight, AlignBottom, "Back");
 }
@@ -101,24 +198,50 @@ static bool infrared_quick_remote_send(InfraredApp* infrared, size_t index) {
     return true;
 }
 
+static size_t infrared_quick_remote_next_selection(size_t selected, size_t count, InputKey key) {
+    const size_t column = selected % INFRARED_QUICK_COLUMNS;
+    switch(key) {
+    case InputKeyUp:
+        if(selected >= INFRARED_QUICK_COLUMNS) return selected - INFRARED_QUICK_COLUMNS;
+        break;
+    case InputKeyDown: {
+        const size_t next_row = selected - column + INFRARED_QUICK_COLUMNS;
+        if(next_row < count) return MIN(next_row + column, count - 1);
+        break;
+    }
+    case InputKeyLeft:
+        if(column > 0) return selected - 1;
+        break;
+    case InputKeyRight:
+        if(column + 1 < INFRARED_QUICK_COLUMNS && selected + 1 < count) return selected + 1;
+        break;
+    default:
+        break;
+    }
+    return selected;
+}
+
 static bool infrared_quick_remote_input(InputEvent* event, void* context) {
     InfraredQuickRemote* quick_remote = context;
     if(event->type != InputTypeShort && event->type != InputTypeRepeat) return false;
 
-    if(event->key == InputKeyUp || event->key == InputKeyDown) {
+    if(event->key == InputKeyUp || event->key == InputKeyDown || event->key == InputKeyLeft ||
+       event->key == InputKeyRight) {
         with_view_model(
             quick_remote->view,
             InfraredQuickRemoteModel * model,
             {
-                const size_t previous_selection = model->selected;
-                if(event->key == InputKeyUp && model->selected > 0) {
-                    --model->selected;
-                } else if(
-                    event->key == InputKeyDown &&
-                    model->selected + 1 < infrared_remote_get_signal_count(model->remote)) {
-                    ++model->selected;
+                const size_t count = infrared_remote_get_signal_count(model->remote);
+                const size_t selected =
+                    infrared_quick_remote_next_selection(model->selected, count, event->key);
+                if(selected != model->selected) model->command_scroll = 0;
+                model->selected = selected;
+                const size_t row = selected / INFRARED_QUICK_COLUMNS;
+                if(row < model->first_row) {
+                    model->first_row = row;
+                } else if(row >= model->first_row + INFRARED_QUICK_ROWS) {
+                    model->first_row = row - INFRARED_QUICK_ROWS + 1;
                 }
-                if(model->selected != previous_selection) model->command_scroll = 0;
                 model->send_failed = false;
             },
             true);
@@ -216,6 +339,7 @@ void infrared_quick_remote_run(InfraredApp* infrared) {
         {
             model->remote = infrared->remote;
             model->selected = 0;
+            model->first_row = 0;
             model->title_scroll = 0;
             model->command_scroll = 0;
             model->send_failed = false;
