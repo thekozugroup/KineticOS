@@ -39,6 +39,10 @@ const iconNames = new Set(["card", "check", ...KineticOS.remotes.flatMap(
 const icons = Object.fromEntries(Array.from(iconNames, (name) => [
     name, loadImage(`assets/pixelarticons/${name}.svg`),
 ]));
+const iconResolution = 24;
+const iconBuffer = document.createElement("canvas");
+iconBuffer.width = iconBuffer.height = iconResolution;
+const iconContext = iconBuffer.getContext("2d");
 
 const keyViews = {
     disconnected: { lines: ["Connect", "via USB"], action: "Simulate USB host connection" },
@@ -91,8 +95,13 @@ function render(ctx, state, now) {
     function drawIcon(name, x, y, size, selected = false) {
         const icon = icons[name];
         if (!icon.naturalWidth) return;
+        // Rasterize the SVG on its source grid before scaling with nearest-neighbor sampling.
+        if (size !== iconResolution) {
+            iconContext.clearRect(0, 0, iconResolution, iconResolution);
+            iconContext.drawImage(icon, 0, 0, iconResolution, iconResolution);
+        }
         if (selected) ctx.filter = "invert(1)";
-        ctx.drawImage(icon, x, y, size, size);
+        ctx.drawImage(size === iconResolution ? icon : iconBuffer, x, y, size, size);
         ctx.filter = "none";
     }
     function footer(label, hint) {
@@ -265,24 +274,44 @@ function render(ctx, state, now) {
     }
 
     const remote = KineticOS.remotes[state.remoteIndex];
-    header("IR");
-    text(remote.title, null, 18);
-    const compact = remote.commands.length > 6;
-    const tileHeight = compact ? 17 : 23;
-    const iconSize = compact ? 16 : 24;
+    const saved = state.remoteIndex === 0;
+    const gridTop = saved ? 17 : 14;
+    const labelDivider = saved ? 102 : 118;
+    const cellWidth = 24;
+    const cellHeight = 22;
+    const iconSize = 20;
+    const rowCount = Math.ceil(remote.commands.length / 2);
+    const rowPitch = saved ? 30 : Math.floor((labelDivider - gridTop) / rowCount);
+    const rowInset = saved ? 0 : Math.floor((rowPitch - cellHeight) / 2);
+
+    text(remote.title, 3, 4);
+    rect(0, saved ? 15 : 12, 64, 1);
     remote.commands.forEach(({ icon }, index) => {
-        const x = 4 + (index % 2) * 30;
-        const y = 29 + Math.floor(index / 2) * (tileHeight + 1);
+        const x = 4 + (index % 2) * 32;
+        const y = gridTop + Math.floor(index / 2) * rowPitch + rowInset;
         const selected = index === state.commandIndex;
-        if (selected) rect(x, y, 26, tileHeight);
-        else frame(x, y, 26, tileHeight);
-        drawIcon(icon, x + (26 - iconSize) / 2, y, iconSize, selected);
+        rect(x + 1, y, cellWidth - 2, 1);
+        rect(x + 1, y + cellHeight - 1, cellWidth - 2, 1);
+        if (selected) {
+            rect(x, y + 1, cellWidth, cellHeight - 2);
+        } else {
+            rect(x, y + 1, 1, cellHeight - 2);
+            rect(x + cellWidth - 1, y + 1, 1, cellHeight - 2);
+        }
+        drawIcon(icon, x + (cellWidth - iconSize) / 2, y + (cellHeight - iconSize) / 2, iconSize, selected);
     });
-    footer(state.sentUntil ? "Demo sent" : "SIMULATED");
+    rect(0, labelDivider, 64, 1);
+    if (saved) {
+        text(state.sentUntil ? "Sent" : "Send", 3, 119);
+        text("Back", 61 - textWidth("Back"), 119);
+    } else if (state.sentUntil) {
+        rect(0, labelDivider, 64, 128 - labelDivider);
+        ctx.fillStyle = white;
+    }
 
     const label = remote.commands[state.commandIndex].label;
     const width = 56;
-    const labelY = 103;
+    const labelY = labelDivider + (saved ? 4 : 2);
     const overflow = textWidth(label) - width;
     if (overflow <= 0) {
         text(label, null, labelY);
