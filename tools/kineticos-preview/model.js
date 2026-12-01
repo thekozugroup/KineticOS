@@ -1,6 +1,7 @@
 "use strict";
 
 const KineticOS = (() => {
+    // Labels mirror launcher_items in applications/services/desktop/views/desktop_view_main.c.
     const home = [
         { label: "Read NFC", screen: "nfc-ready", launch: { app: "NFC", args: "kinetic-read" } },
         { label: "Read RFID", screen: "rfid-ready", launch: { app: "125 kHz RFID", args: "kinetic-read" } },
@@ -8,7 +9,18 @@ const KineticOS = (() => {
         { label: "2FA Key", screen: "security-key", launch: { app: "U2F", args: "kinetic-key" } },
         { label: "Advanced", screen: "advanced" },
     ];
+    // `short` is the row label drawn beside a 12 px icon (39 px label budget, see documentation/UI-Kit.md).
     const advanced = ["NFC", "125 kHz RFID", "Infrared", "Sub-GHz", "iButton", "GPIO", "Apps", "Settings"];
+    const advancedRows = {
+        "NFC": { icon: "card" },
+        "125 kHz RFID": { icon: "rfid", short: "RFID" },
+        "Infrared": { icon: "remote", short: "IR" },
+        "Sub-GHz": { icon: "radio" },
+        "iButton": { icon: "ibutton" },
+        "GPIO": { icon: "gpio" },
+        "Apps": { icon: "apps" },
+        "Settings": { icon: "sliders" },
+    };
     const fullMenu = { menu: "loader_show_menu" };
     const stock = ["Sub-GHz", "125 kHz RFID", "NFC", "Infrared", "GPIO", "iButton", "Bad USB", "U2F", "Settings", "Apps"];
     const power = { label: "Power", icon: "power" };
@@ -223,5 +235,5 @@ const KineticOS = (() => {
         return state.sentUntil || Infinity;
     }
 
-    return { home, advanced, stock, remotes, demoPin, longPress, lock, tick, input, presentTag, usbHostAction, nextUpdate };
+    return { home, advanced, advancedRows, stock, remotes, demoPin, longPress, lock, tick, input, presentTag, usbHostAction, nextUpdate };
 })();

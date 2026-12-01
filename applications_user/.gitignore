@@ -1,1 +1,4 @@
-*
+# Upstream ignores user apps by default ("*"). KineticOS ships its own
+# first-party apps here, so tracked app folders are committed normally.
+# Keep scratch apps out by placing them in a subfolder named "scratch/".
+scratch/

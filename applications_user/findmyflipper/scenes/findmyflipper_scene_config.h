@@ -1,0 +1,5 @@
+ADD_SCENE(findmyflipper, menu, Menu)
+ADD_SCENE(findmyflipper, beacon, Beacon)
+ADD_SCENE(findmyflipper, scanner, Scanner)
+ADD_SCENE(findmyflipper, pair, Pair)
+ADD_SCENE(findmyflipper, about, About)

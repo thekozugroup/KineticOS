@@ -20,6 +20,8 @@ Port the full NFC reader, full RFID reader, and IR learning and editing when tho
 
 On boot and after unlocking, the device shows Read NFC, Read RFID, Remotes, 2FA Key, and Advanced. Back opens the portrait saver.
 
+The saver and lock screen show only the time and the KineticOS wordmark. Unlock still uses Back three times, or the stock PIN when one is set, and the hint appears briefly after a key press. **Settings › Desktop › Lock Screen** controls the lock screen (`lock_screen_enabled` in `/int/.desktop.settings`, version 12, on by default; older files migrate with it on). When it is off, the device boots straight to the launcher without a PIN prompt, auto-lock and the lock menu are disabled, and Back stays on the launcher.
+
 | Intent | First step | Feedback and next action |
 | --- | --- | --- |
 | Identify a tag | Open Read NFC or Read RFID. The reader is ready immediately. | Show the detected technology. Use retry for another tag or Back to leave. Advanced opens the full readers. |
@@ -34,6 +36,8 @@ The existing IR file format and factory presets are preserved. Fans uses the con
 The security key supports services accepting USB U2F. Existing registrations depend on the original device and its U2F files. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
 
 Rebuild third-party apps against SDK 88.2 when their imports differ. [Flipper app packaging](https://developer.flipper.net/flipperzero/doxygen/apps_on_sd_card.html)
+
+Apps also lists BLE Beacon (`applications_user/blebeacon`, under Bluetooth). It advertises this device's own name, defaults to a 250 ms interval, and turns itself off after 5 minutes. SDK 88.2 has no scan call, so its Scan screen says so.
 
 ## Rust
 

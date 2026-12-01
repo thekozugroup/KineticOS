@@ -13,7 +13,7 @@ const font = {
     y: "00hhhf1", z: "00v248v",
     0: "ehjlphe", 1: "4c4444e", 2: "eh1248v", 3: "u11611u", 4: "26aiv22", 5: "vgug11u",
     6: "egguhhe", 7: "v124888", 8: "ehhehhe", 9: "ehhf11e",
-    "-": "000e000", "+": "004e400", ".": "0000004", "/": "11248gg", "?": "eh12404", " ": "0000000",
+    "-": "000e000", "+": "004e400", ".": "0000004", ":": "0040400", "/": "11248gg", "?": "eh12404", " ": "0000000",
 };
 
 const glyphs = Object.fromEntries(Object.entries(font).map(([character, pattern]) => {
@@ -32,8 +32,7 @@ function loadImage(src) {
     return image;
 }
 
-const wordmark = loadImage("assets/space-mono/kineticos.png");
-const iconNames = new Set(["card", "check", ...KineticOS.remotes.flatMap(
+const iconNames = new Set(["card", "check", "menu", "sliders", ...KineticOS.remotes.flatMap(
     ({ commands }) => commands.map(({ icon }) => icon),
 )]);
 const icons = Object.fromEntries(Array.from(iconNames, (name) => [
@@ -43,6 +42,37 @@ const icons = Object.fromEntries(Array.from(iconNames, (name) => [
 const actionIcons = Object.fromEntries([
     "arrow-right", "corner-up-left", "check", "close", "reload", "send",
 ].map((name) => [name, loadImage(`assets/pixelarticons/${name}-12.png`)]));
+// KineticOS-drawn 12 px one-bit row glyphs for tools the pinned Pixelarticons subset does not cover.
+const rowGlyphs = {
+    rfid: [
+        "............", ".##########.", ".#........#.", ".#.######.#.", ".#.#....#.#.", ".#.#.##.#.#.",
+        ".#.#.##.#.#.", ".#.#....#.#.", ".#.######.#.", ".#........#.", ".##########.", "............",
+    ],
+    remote: [
+        "...######...", "..#......#..", "..#..##..#..", "..#..##..#..", "..#......#..", "..#.#..#.#..",
+        "..#......#..", "..#.#..#.#..", "..#......#..", "..#.#..#.#..", "..#......#..", "...######...",
+    ],
+    key: [
+        "............", "............", "............", ".###........", "#...#.......", "#...########",
+        "#...#..#.#..", ".###...#.#..", "............", "............", "............", "............",
+    ],
+    radio: [
+        ".#........#.", "#..#....#..#", "#.#..##..#.#", "#.#..##..#.#", "#..#.##.#..#", ".#...##...#.",
+        ".....##.....", ".....##.....", ".....##.....", ".....##.....", "....####....", "...######...",
+    ],
+    ibutton: [
+        "....####....", "..##....##..", ".#........#.", ".#..####..#.", "#..######..#", "#..######..#",
+        "#..######..#", "#..######..#", ".#..####..#.", ".#........#.", "..##....##..", "....####....",
+    ],
+    gpio: [
+        "............", "............", "############", "#..........#", "#.##.##.##.#", "#..........#",
+        "#..........#", "#.##.##.##.#", "#..........#", "############", "............", "............",
+    ],
+    apps: [
+        "............", ".####..####.", ".#..#..#..#.", ".#..#..#..#.", ".####..####.", "............",
+        "............", ".####..####.", ".#..#..#..#.", ".#..#..#..#.", ".####..####.", "............",
+    ],
+};
 const iconResolution = 24;
 const iconBuffer = document.createElement("canvas");
 iconBuffer.width = iconBuffer.height = iconResolution;
@@ -58,6 +88,9 @@ const keyViews = {
 function textWidth(label) {
     return Array.from(label).reduce((width, character) => width + glyphs[character].columns.length + 1, 0) - 1;
 }
+
+// UI Kit metrics in LCD pixels (documentation/UI-Kit.md).
+const kit = { margin: 4, gap: 4, chipPadding: 8, chipHeight: 15, icon: 12, rowLabelX: 19, rowLabelWidth: 39 };
 
 // Native u8g2 corner insets, measured in whole LCD pixels from the top or bottom edge.
 const roundedInsets = {
@@ -104,17 +137,16 @@ function render(ctx, state, now) {
             x += (columns.length + 1) * scale;
         }
     }
+    // Every title is left aligned at x = 4 with a rule from x = 4 to x = 59 under it.
+    function heading(label, y = 5, ruleY = 15) {
+        text(label, kit.margin, y);
+        rect(kit.margin, ruleY, 64 - 2 * kit.margin, 1);
+    }
     function header(label) {
-        if (label) {
-            text(label, 3, 4);
-            frame(51, 4, 9, 6);
-            rect(60, 6, 1, 2);
-            rect(53, 6, 5, 2);
-            rect(0, 14, 64, 1);
-        } else {
-            if (wordmark.naturalWidth) ctx.drawImage(wordmark, 4, 10);
-            rect(4, 23, 56, 1);
-        }
+        heading(label);
+        frame(51, 4, 9, 6);
+        rect(60, 6, 1, 2);
+        rect(53, 6, 5, 2);
     }
     function drawIcon(name, x, y, size, selected = false) {
         const icon = icons[name];
@@ -128,6 +160,42 @@ function render(ctx, state, now) {
         ctx.drawImage(size === iconResolution ? icon : iconBuffer, x, y, size, size);
         ctx.filter = "none";
     }
+    function rowIcon(name, x, y, selected) {
+        const glyph = rowGlyphs[name];
+        if (!glyph) return drawIcon(name, x, y, 12, selected);
+        glyph.forEach((line, dy) => Array.from(line, (pixel, dx) => {
+            if (pixel === "#") rect(x + dx, y + dy, 1, 1);
+        }));
+    }
+    // Status chips: square corners, 8 px side padding, 15 px tall, 4 px gaps, 4 px screen margin.
+    function chips(items, y) {
+        const lines = [[]];
+        for (const item of items) {
+            const chip = { ...item, width: textWidth(item.label) + 2 * kit.chipPadding };
+            const line = lines.at(-1);
+            const used = line.reduce((sum, { width }) => sum + width + kit.gap, 0);
+            if (line.length && used + chip.width > 64 - 2 * kit.margin) lines.push([chip]);
+            else line.push(chip);
+        }
+        for (const line of lines) {
+            const total = line.reduce((sum, { width }) => sum + width, 0) + (line.length - 1) * kit.gap;
+            let x = Math.floor((64 - total) / 2);
+            for (const { label, width, filled } of line) {
+                if (filled) rect(x, y, width, kit.chipHeight);
+                else frame(x, y, width, kit.chipHeight);
+                if (filled) ctx.fillStyle = white;
+                text(label, x + kit.chipPadding, y + 4);
+                ctx.fillStyle = black;
+                x += width + kit.gap;
+            }
+            y += kit.chipHeight + kit.gap;
+        }
+    }
+    function clock(y) {
+        const time = new Date();
+        text(String(time.getHours()).padStart(2, "0") + ":" + String(time.getMinutes()).padStart(2, "0"), null, y, 2);
+        return now + 60050 - Date.now() % 60000;
+    }
     function actions(primary, secondary) {
         if (actionIcons[primary]?.naturalWidth) ctx.drawImage(actionIcons[primary], 26, 116);
         if (actionIcons[secondary]?.naturalWidth) ctx.drawImage(actionIcons[secondary], 49, 116);
@@ -138,35 +206,29 @@ function render(ctx, state, now) {
         text(label, null, 117);
         ctx.fillStyle = black;
     }
-    function rows(labels, y, active, spacing = 16) {
-        const [left, width, height, labelX] = screen === "home" ? [3, 58, 15, 8] : [2, 60, 14, 5];
-        labels.forEach((label, index) => {
-            if (index === active) {
-                roundedRect(left, y, width, height, 4);
+    function rows(items, y, active, spacing = 16, height = 15) {
+        items.forEach(({ label, short = label, icon }, index) => {
+            const selected = index === active;
+            if (selected) {
+                roundedRect(2, y, 60, height, 4);
                 ctx.fillStyle = white;
             }
-            text(label, labelX, y + 4);
+            if (icon) rowIcon(icon, kit.margin, y + Math.floor((height - kit.icon) / 2), selected);
+            text(short, icon ? kit.rowLabelX : 6, y + Math.floor((height - 7) / 2));
             ctx.fillStyle = black;
             y += spacing;
         });
     }
 
     if (screen === "advanced") {
-        text("Advanced", null, 5);
-        rect(4, 16, 56, 1);
-        KineticOS.advanced.forEach((item, index) => {
-            const y = 19 + index * 11;
-            const selected = index === state.advancedIndex;
-            const settingsHint = selected && item === "Settings";
-            if (selected) {
-                roundedRect(2, y, 60, settingsHint ? 19 : 11, 3);
-                ctx.fillStyle = white;
-            }
-            const x = Math.min(5, Math.floor((64 - textWidth(item)) / 2));
-            text(item, x, y + 2);
-            if (settingsHint) text("via Full Menu", null, y + 12);
-            ctx.fillStyle = black;
-        });
+        heading("Advanced");
+        const count = KineticOS.advanced.length;
+        const visible = 6;
+        const first = Math.max(0, Math.min(state.advancedIndex - 2, count - visible));
+        rows(KineticOS.advanced.slice(first, first + visible).map(
+            (label) => ({ label, ...KineticOS.advancedRows[label] }),
+        ), 20, state.advancedIndex - first, 15, 14);
+        text(state.advancedIndex + 1 + "/" + count, kit.margin, 119);
         actions("arrow-right", "corner-up-left");
         return;
     }
@@ -205,30 +267,12 @@ function render(ctx, state, now) {
     }
 
     if (screen === "locked" || screen === "idle") {
-        header();
-        if (screen === "locked") text("Locked", null, 29);
-        const radius = 22;
-        for (let y = -radius; y < radius; y++) {
-            const halfWidth = Math.round(Math.sqrt(radius ** 2 - (y + .5) ** 2));
-            rect(32 - halfWidth, 62 + y, 2 * halfWidth, 1);
-        }
-        ctx.fillStyle = white;
-        rect(23, 59, 5, 6);
-        rect(36, 59, 5, 6);
-        ctx.fillStyle = black;
-        if (screen === "locked" && !state.pinEnabled) {
-            for (let index = 0; index < 3; index++) {
-                frame(21 + index * 8, 98, 6, 4);
-                if (index < state.backCount) rect(22 + index * 8, 99, 4, 2);
-            }
-        }
-        if (screen === "idle") {
-            text("Hold Up Lock", null, 100);
-            actions("arrow-right");
-        } else {
-            footer(state.pinEnabled ? "Any key" : "Back x3");
-        }
-        return;
+        // desktop_main_draw_saver: the time centered, a small left-aligned Kinetic under it, nothing else.
+        const nextMinute = clock(48);
+        text("Kinetic", kit.margin, 78);
+        // The firmware shows the unlock hint only briefly after a key press.
+        if (screen === "locked" && !state.pinEnabled && state.backCount) text("Back x3", null, 112);
+        return nextMinute;
     }
 
     if (screen === "pin" || screen === "pin-wait") {
@@ -254,10 +298,18 @@ function render(ctx, state, now) {
     }
 
     if (screen === "home") {
-        header();
-        rows(KineticOS.home.map(({ label }) => label), 26, state.homeIndex);
+        heading("Kinetic");
+        KineticOS.home.forEach(({ label }, index) => {
+            const y = 26 + index * 16;
+            if (index === state.homeIndex) {
+                roundedRect(3, y, 58, 15, 4);
+                ctx.fillStyle = white;
+            }
+            text(label, 8, y + 4);
+            ctx.fillStyle = black;
+        });
         const advanced = KineticOS.home[state.homeIndex].screen === "advanced";
-        if (advanced) text("Hold OK Stock", null, 107);
+        if (advanced) text("Hold OK Stock", null, 106);
         actions("arrow-right", "corner-up-left");
         return;
     }
@@ -269,22 +321,26 @@ function render(ctx, state, now) {
         text(ready ? "Ready" : "Found", null, 24, 2);
         drawIcon(ready ? "card" : "check", 20, 43, 24);
         if (ready) {
-            text("Waiting", null, 79);
-            text("for tag", null, 89);
+            text("Waiting", null, 72);
+            text("for tag", null, 82);
         } else {
-            text(nfc ? "NTAG" : "EM4100", null, 71);
+            text(nfc ? "NTAG" : "EM4100", null, 72);
             text(nfc ? "Ultralight" : "125 kHz", null, 82);
         }
-        text("SIMULATED", null, 103);
+        chips([{ label: "Demo" }], 96);
         actions(ready ? null : "reload", ready ? "close" : "corner-up-left");
         return;
     }
 
     if (screen === "security-key") {
         const [first, second] = keyViews[state.keyStatus].lines;
-        text("Security Key", null, 12);
-        text(first, null, second ? 54 : 60);
-        if (second) text(second, null, 67);
+        heading("Security Key");
+        chips([
+            state.keyStatus === "disconnected" ? { label: "No USB" } : { label: "USB", filled: true },
+            { label: "Demo" },
+        ], 24);
+        text(first, null, second ? 72 : 78);
+        if (second) text(second, null, 85);
         if (state.keyStatus === "pending") {
             actions("check", "close");
         } else {
@@ -295,7 +351,7 @@ function render(ctx, state, now) {
 
     if (screen === "remotes") {
         header("Remotes");
-        rows(KineticOS.remotes.map(({ label }) => label), 20, state.remoteIndex, 15);
+        rows(KineticOS.remotes, 20, state.remoteIndex, 15, 14);
         actions("arrow-right", "corner-up-left");
         return;
     }
@@ -312,8 +368,7 @@ function render(ctx, state, now) {
     const rowPitch = saved ? 30 : Math.min(36, Math.round(gridHeight / rowCount));
     const rowInset = saved ? 0 : Math.floor((gridHeight - (rowCount - 1) * rowPitch - cellHeight) / 2);
 
-    text(remote.title, 3, 4);
-    rect(0, saved ? 15 : 12, 64, 1);
+    heading(remote.title, saved ? 5 : 4, saved ? 15 : 12);
     remote.commands.forEach(({ icon }, index) => {
         const x = 4 + (index % 2) * 32;
         const y = gridTop + Math.floor(index / 2) * rowPitch + rowInset;
@@ -356,6 +411,13 @@ const lcd = document.getElementById("lcd").getContext("2d", { alpha: false });
 const title = document.getElementById("screen-title");
 const details = document.getElementById("screen-details");
 const launch = document.getElementById("launch");
+const chipRow = document.getElementById("screen-chips");
+const chipStates = {
+    locked: "Locked", idle: "Saver", "lock-menu": "Lock menu", pin: "PIN", "pin-wait": "Wait", home: "Launcher",
+    "nfc-ready": "Ready", "rfid-ready": "Ready", "nfc-result": "Found · NTAG", "rfid-result": "Found · EM4100",
+    remotes: "Remotes", "security-key": "USB U2F", advanced: "Advanced",
+    legacy: "Stock", "full-menu": "Stock", "stock-entry": "Stock",
+};
 const tag = document.getElementById("present-tag");
 const usbHost = document.getElementById("usb-host");
 let state = KineticOS.lock();
@@ -399,6 +461,21 @@ function refresh() {
     const [screenTitle, screenDetails] = screens[state.screen];
     if (title.textContent !== screenTitle) title.textContent = screenTitle;
     if (details.textContent !== screenDetails) details.textContent = screenDetails;
+    const landscape = ["legacy", "full-menu", "stock-entry", "lock-menu"].includes(state.screen);
+    const chipLabels = [
+        state.screen === "commands" ? (state.sentUntil ? "Sent" : "IR") : chipStates[state.screen],
+        landscape ? "128 × 64" : "64 × 128",
+        "Demo data",
+    ];
+    if (chipRow.dataset.labels !== chipLabels.join("|")) {
+        chipRow.dataset.labels = chipLabels.join("|");
+        chipRow.replaceChildren(...chipLabels.map((label, index) => {
+            const chip = document.createElement("li");
+            if (index === 0) chip.className = "state";
+            chip.textContent = label;
+            return chip;
+        }));
+    }
     const showTag = state.screen.endsWith("-ready");
     const showUsbHost = state.screen === "security-key" && Boolean(keyStatus.action);
     if ((!showTag && document.activeElement === tag) || (!showUsbHost && document.activeElement === usbHost)) {

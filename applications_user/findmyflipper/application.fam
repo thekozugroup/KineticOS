@@ -1,0 +1,14 @@
+App(
+    appid="findmyflipper",
+    name="Find My Flipper",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="findmyflipper_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_icon="findmyflipper_10px.png",
+    fap_category="Bluetooth",
+    fap_icon_assets="images",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait UI skeleton for an owner-paired lost-item beacon. Radio is stubbed.",
+)

@@ -1,0 +1,13 @@
+App(
+    appid="blebeacon",
+    name="BLE Beacon",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="blebeacon_app",
+    requires=["gui", "storage", "bt"],
+    stack_size=2 * 1024,
+    fap_category="Bluetooth",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Advertises this device's own name as a BLE beacon, with an auto-off timer.",
+    fap_icon="blebeacon_10px.png",
+)
