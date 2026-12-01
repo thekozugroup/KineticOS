@@ -18,9 +18,34 @@ void lfrfid_scene_read_success_on_enter(void* context) {
         View* view = widget_get_view(widget);
         view_set_context(view, app);
         view_set_input_callback(view, lfrfid_scene_read_success_input_callback);
-        widget_add_string_element(widget, 32, 12, AlignCenter, AlignTop, FontPrimary, "Tag found");
+        // Plain words first; the technical protocol name stays in the stock landscape app.
+        const char* friendly = protocol;
+        static const struct {
+            const char* technical;
+            const char* friendly;
+        } friendly_names[] = {
+            {"EM4100", "Old access card"},
+            {"HID1326", "Building card"},
+            {"HID", "Building card"},
+            {"AWID", "Building card"},
+            {"Paradox", "Building card"},
+            {"FDX-A", "Pet tag"},
+            {"Indala", "Old access card"},
+            {"Pyr", "Old access card"},
+            {"GProx", "Old access card"},
+            {"Keri", "Old access card"},
+            {"T5577", "Rewritable card"},
+        };
+        for(size_t i = 0; i < COUNT_OF(friendly_names); i++) {
+            if(strncasecmp(protocol, friendly_names[i].technical, strlen(friendly_names[i].technical)) ==
+               0) {
+                friendly = friendly_names[i].friendly;
+                break;
+            }
+        }
+        widget_add_string_element(widget, 4, 12, AlignLeft, AlignTop, FontPrimary, "Card found");
         widget_add_icon_element(widget, 20, 33, &I_KineticTagCheck_24x24);
-        widget_add_text_box_element(widget, 2, 60, 60, 32, AlignCenter, AlignTop, protocol, false);
+        widget_add_text_box_element(widget, 2, 60, 60, 32, AlignCenter, AlignTop, friendly, false);
         widget_add_icon_element(widget, 26, 116, &I_KineticActionRetry_12x12);
         widget_add_icon_element(widget, 49, 116, &I_KineticActionBack_12x12);
         notification_message_block(app->notifications, &sequence_set_green_255);

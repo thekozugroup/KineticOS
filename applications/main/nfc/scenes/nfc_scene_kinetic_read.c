@@ -21,10 +21,10 @@ static bool nfc_scene_kinetic_read_input_callback(InputEvent* event, void* conte
 static void nfc_scene_kinetic_read_start_scan(NfcApp* nfc) {
     Widget* widget = nfc->widget;
     widget_reset(widget);
-    widget_add_string_element(widget, 32, 12, AlignCenter, AlignTop, FontPrimary, "Read NFC");
+    widget_add_string_element(widget, 4, 12, AlignLeft, AlignTop, FontPrimary, "Read NFC");
     widget_add_icon_element(widget, 20, 33, &I_KineticTagCard_24x24);
     widget_add_string_multiline_element(
-        widget, 32, 68, AlignCenter, AlignTop, FontSecondary, "Hold a tag to\nFlipper's back");
+        widget, 32, 68, AlignCenter, AlignTop, FontSecondary, "Hold a card to\nFlipper's back");
     widget_add_icon_element(widget, 49, 116, &I_KineticActionCancel_12x12);
 
     nfc_detected_protocols_reset(nfc->detected_protocols);
@@ -61,18 +61,40 @@ bool nfc_scene_kinetic_read_on_event(void* context, SceneManagerEvent event) {
         nfc_scene_kinetic_read_stop_scan(nfc);
 
         // Keep the shortcut at detection. Stock read scenes can start protocol-specific recovery.
-        FuriString* text = furi_string_alloc_set("Multiple\ntag types");
+        // Portrait copy names the object in plain words; Advanced keeps the technical views.
+        FuriString* text = furi_string_alloc_set("Several card types");
         if(nfc_detected_protocols_get_num(nfc->detected_protocols) == 1) {
             NfcProtocol protocol = nfc_detected_protocols_get_selected(nfc->detected_protocols);
             furi_string_set(text, nfc_device_get_protocol_name(protocol));
+            static const struct {
+                const char* technical;
+                const char* friendly;
+            } friendly_names[] = {
+                {"MIFARE Classic", "Transit-style card"},
+                {"NTAG", "Smart tag"},
+                {"ISO 14443-3A", "Smart tag"},
+                {"ISO 14443-3B", "Smart tag"},
+                {"ISO 15693", "Store tag"},
+                {"DESFire", "Secure tag"},
+                {"ST25TB", "Old access card"},
+            };
+            for(size_t i = 0; i < COUNT_OF(friendly_names); i++) {
+                if(strncmp(
+                       furi_string_get_cstr(text),
+                       friendly_names[i].technical,
+                       strlen(friendly_names[i].technical)) == 0) {
+                    furi_string_set_str(text, friendly_names[i].friendly);
+                    break;
+                }
+            }
             furi_string_replace_str(text, " ", "\n");
             furi_string_replace_str(text, "/", "/\n");
         }
-        furi_string_cat_str(text, "\n\nFull NFC in\nAdvanced");
+        furi_string_cat_str(text, "\n\nMore tools in\nAdvanced");
 
         Widget* widget = nfc->widget;
         widget_reset(widget);
-        widget_add_string_element(widget, 32, 12, AlignCenter, AlignTop, FontPrimary, "Tag found");
+        widget_add_string_element(widget, 4, 12, AlignLeft, AlignTop, FontPrimary, "Card found");
         widget_add_icon_element(widget, 20, 33, &I_KineticTagCheck_24x24);
         widget_add_string_multiline_element(
             widget, 32, 60, AlignCenter, AlignTop, FontSecondary, furi_string_get_cstr(text));
