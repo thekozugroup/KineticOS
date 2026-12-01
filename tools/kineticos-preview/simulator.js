@@ -39,6 +39,10 @@ const iconNames = new Set(["card", "check", ...KineticOS.remotes.flatMap(
 const icons = Object.fromEntries(Array.from(iconNames, (name) => [
     name, loadImage(`assets/pixelarticons/${name}.svg`),
 ]));
+// Keep the same 12px masks as the native footer on the offline preview page.
+const actionIcons = Object.fromEntries([
+    "arrow-right", "corner-up-left", "check", "close", "reload", "send",
+].map((name) => [name, loadImage(`assets/pixelarticons/${name}-12.png`)]));
 const iconResolution = 24;
 const iconBuffer = document.createElement("canvas");
 iconBuffer.width = iconBuffer.height = iconResolution;
@@ -124,12 +128,14 @@ function render(ctx, state, now) {
         ctx.drawImage(size === iconResolution ? icon : iconBuffer, x, y, size, size);
         ctx.filter = "none";
     }
-    function footer(label, hint) {
-        const y = hint ? 110 : 112;
-        rect(0, y, 64, 128 - y);
+    function actions(primary, secondary) {
+        if (actionIcons[primary]?.naturalWidth) ctx.drawImage(actionIcons[primary], 26, 116);
+        if (actionIcons[secondary]?.naturalWidth) ctx.drawImage(actionIcons[secondary], 49, 116);
+    }
+    function footer(label) {
+        rect(0, 112, 64, 16);
         ctx.fillStyle = white;
-        text(label, null, hint ? 111 : 117);
-        if (hint) text(hint, null, 120);
+        text(label, null, 117);
         ctx.fillStyle = black;
     }
     function rows(labels, y, active, spacing = 16) {
@@ -161,7 +167,7 @@ function render(ctx, state, now) {
             if (settingsHint) text("via Full Menu", null, y + 12);
             ctx.fillStyle = black;
         });
-        text("Back", null, 119);
+        actions("arrow-right", "corner-up-left");
         return;
     }
 
@@ -216,7 +222,12 @@ function render(ctx, state, now) {
                 if (index < state.backCount) rect(22 + index * 8, 99, 4, 2);
             }
         }
-        footer(screen === "idle" ? "OK open" : state.pinEnabled ? "Any key" : "Back x3");
+        if (screen === "idle") {
+            text("Hold Up Lock", null, 100);
+            actions("arrow-right");
+        } else {
+            footer(state.pinEnabled ? "Any key" : "Back x3");
+        }
         return;
     }
 
@@ -246,7 +257,8 @@ function render(ctx, state, now) {
         header();
         rows(KineticOS.home.map(({ label }) => label), 26, state.homeIndex);
         const advanced = KineticOS.home[state.homeIndex].screen === "advanced";
-        footer(advanced ? "OK Menu" : "OK Open", advanced ? "Hold OK Stock" : "Back Saver");
+        if (advanced) text("Hold OK Stock", null, 107);
+        actions("arrow-right", "corner-up-left");
         return;
     }
 
@@ -262,9 +274,9 @@ function render(ctx, state, now) {
         } else {
             text(nfc ? "NTAG" : "EM4100", null, 71);
             text(nfc ? "Ultralight" : "125 kHz", null, 82);
-            text(nfc ? "OK Again" : "OK Retry", null, 98);
         }
-        footer("SIMULATED");
+        text("SIMULATED", null, 103);
+        actions(ready ? null : "reload", ready ? "close" : "corner-up-left");
         return;
     }
 
@@ -274,11 +286,9 @@ function render(ctx, state, now) {
         text(first, null, second ? 54 : 60);
         if (second) text(second, null, 67);
         if (state.keyStatus === "pending") {
-            rect(21, 115, 22, 13);
-            ctx.fillStyle = white;
-            text("OK", null, 118);
+            actions("check", "close");
         } else {
-            text("Back", null, 117);
+            actions(null, "corner-up-left");
         }
         return;
     }
@@ -286,7 +296,7 @@ function render(ctx, state, now) {
     if (screen === "remotes") {
         header("Remotes");
         rows(KineticOS.remotes.map(({ label }) => label), 20, state.remoteIndex, 15);
-        footer("OK open");
+        actions("arrow-right", "corner-up-left");
         return;
     }
 
@@ -313,8 +323,8 @@ function render(ctx, state, now) {
     });
     rect(0, labelDivider, 64, 1);
     if (saved) {
-        text(state.sentUntil ? "Sent" : "Send", 3, 119);
-        text("Back", 61 - textWidth("Back"), 119);
+        if (state.sentUntil) text("Sent", 3, 119);
+        actions("send", "corner-up-left");
     } else if (state.sentUntil) {
         rect(0, labelDivider, 64, 128 - labelDivider);
         ctx.fillStyle = white;
