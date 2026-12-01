@@ -15,6 +15,13 @@ typedef enum {
     DesktopMainEventReadRfid,
     DesktopMainEventOpenRemotes,
     DesktopMainEventOpenSecurityKey,
+    DesktopMainEventOpenStockNfc,
+    DesktopMainEventOpenStockRfid,
+    DesktopMainEventOpenStockInfrared,
+    DesktopMainEventOpenStockSubGhz,
+    DesktopMainEventOpenStockIbutton,
+    DesktopMainEventOpenStockGpio,
+    DesktopMainEventOpenStockApps,
     DesktopMainEventOpenLegacyDesktop,
     DesktopMainEventOpenLauncher,
 

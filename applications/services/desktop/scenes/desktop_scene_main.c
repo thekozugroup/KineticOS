@@ -123,6 +123,41 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
             loader_start_detached_with_gui_error(desktop->loader, "U2F", "kinetic-key");
             consumed = true;
             break;
+        case DesktopMainEventOpenStockNfc:
+            loader_start_detached_with_gui_error(desktop->loader, "NFC", NULL);
+            consumed = true;
+            break;
+
+        case DesktopMainEventOpenStockRfid:
+            loader_start_detached_with_gui_error(desktop->loader, "125 kHz RFID", NULL);
+            consumed = true;
+            break;
+
+        case DesktopMainEventOpenStockInfrared:
+            loader_start_detached_with_gui_error(desktop->loader, "Infrared", NULL);
+            consumed = true;
+            break;
+
+        case DesktopMainEventOpenStockSubGhz:
+            loader_start_detached_with_gui_error(desktop->loader, "Sub-GHz", NULL);
+            consumed = true;
+            break;
+
+        case DesktopMainEventOpenStockIbutton:
+            loader_start_detached_with_gui_error(desktop->loader, "iButton", NULL);
+            consumed = true;
+            break;
+
+        case DesktopMainEventOpenStockGpio:
+            loader_start_detached_with_gui_error(desktop->loader, "GPIO", NULL);
+            consumed = true;
+            break;
+
+        case DesktopMainEventOpenStockApps:
+            loader_start_detached_with_gui_error(desktop->loader, LOADER_APPLICATIONS_NAME, NULL);
+            consumed = true;
+            break;
+
         case DesktopMainEventOpenMenu:
             loader_show_menu(desktop->loader);
             consumed = true;
