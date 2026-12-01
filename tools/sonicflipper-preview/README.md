@@ -13,7 +13,7 @@ Press Back three times to unlock without a PIN. Flipper 1.5.1 allows up to 600 m
 
 **Present demo tag** simulates a tag arriving at the reader. The result shows the tag technology. In **Remotes**, open **Desk TV** and press OK on a saved command to see simulated send feedback. The native shortcut opens a single saved remote directly. Advanced shows the stock loader layout sideways on the portrait canvas and previews its standard app entry.
 
-The **Screen previews** section collects the original 64 × 128 PNGs. Open any image to see the native-size file. All radio examples use fictional data.
+The **Design mockups** and **Native firmware captures** sections show the concepts and the corresponding screens running in QEMU. Open any image to see the 64 × 128 PNG. All radio examples use fictional data.
 
 Run the state self-test from the repository root with Node.js.
 
@@ -36,3 +36,5 @@ export PATH="$tool_cache/fbt-1.5.1/toolchain/current/bin:/opt/homebrew/sbin:$PAT
 ```
 
 The native emulator treats the keyboard directions as physical Flipper buttons. On portrait screens, Left moves up and Right moves down. OK selects the current item. Advanced opens the stock landscape menu.
+
+The prototype uses official Flipper firmware 1.5.1 and SDK 88.2. Both PIN and non-PIN unlock returned directly to the launcher in QEMU. Metronome 1.4 and Pomodoro Timer 1.5 built against that API and ran on the final firmware. NFC and RFID were checked with synthetic tags. Infrared sent one virtual command after a separate OK press. These tests used the emulator's card and radios.
