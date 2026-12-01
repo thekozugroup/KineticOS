@@ -172,10 +172,18 @@ static void lfrfid_free(LfRfid* lfrfid) {
 int32_t lfrfid_app(void* p) {
     LfRfid* app = lfrfid_alloc();
     char* args = p;
+    app->sonic_read = args && strcmp(args, "sonic-read") == 0;
 
     lfrfid_make_app_folder(app);
 
-    if(args && strlen(args)) {
+    if(app->sonic_read) {
+        app->read_type = LFRFIDWorkerReadTypeAuto;
+        view_set_orientation(lfrfid_view_read_get_view(app->read_view), ViewOrientationVertical);
+        view_set_orientation(widget_get_view(app->widget), ViewOrientationVertical);
+        view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
+        scene_manager_next_scene(app->scene_manager, LfRfidSceneRead);
+        dolphin_deed(DolphinDeedRfidRead);
+    } else if(args && strlen(args)) {
         uint32_t rpc_ctx_ptr = 0;
         if(sscanf(args, "RPC %lX", &rpc_ctx_ptr) == 1) {
             app->rpc_ctx = (RpcAppSystem*)rpc_ctx_ptr;

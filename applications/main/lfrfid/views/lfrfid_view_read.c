@@ -17,6 +17,20 @@ static void lfrfid_view_read_draw_callback(Canvas* canvas, void* _model) {
     LfRfidReadViewModel* model = _model;
     canvas_set_color(canvas, ColorBlack);
 
+    if(canvas_width(canvas) < canvas_height(canvas)) {
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(canvas, 32, 14, AlignCenter, AlignBottom, "Read RFID");
+        canvas_draw_rframe(canvas, 12, 36, 40, 27, 4);
+        canvas_draw_box(canvas, 18, 43, 7, 6);
+        canvas_draw_line(canvas, 19, 55, 44, 55);
+        canvas_draw_icon_animation(canvas, 28, 72, model->icon);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 32, 98, AlignCenter, AlignBottom, "Hold tag to");
+        canvas_draw_str_aligned(canvas, 32, 109, AlignCenter, AlignBottom, "the back");
+        canvas_draw_str_aligned(canvas, 32, 125, AlignCenter, AlignBottom, "Back cancels");
+        return;
+    }
+
     canvas_draw_icon(canvas, 0, 8, &I_NFC_manual_60x50);
 
     canvas_set_font(canvas, FontPrimary);

@@ -5,9 +5,20 @@
 void lfrfid_scene_read_success_on_enter(void* context) {
     LfRfid* app = context;
     Widget* widget = app->widget;
-    FuriString* display_text = furi_string_alloc();
-
     const char* protocol = protocol_dict_get_name(app->dict, app->protocol_id);
+
+    if(app->sonic_read) {
+        widget_add_string_element(widget, 32, 16, AlignCenter, AlignBottom, FontPrimary, "Tag found");
+        widget_add_text_box_element(widget, 2, 38, 60, 45, AlignCenter, AlignTop, protocol, true);
+        widget_add_string_element(
+            widget, 32, 102, AlignCenter, AlignBottom, FontSecondary, "Back to exit");
+        widget_add_button_element(widget, GuiButtonTypeCenter, "Retry", lfrfid_widget_callback, app);
+        notification_message_block(app->notifications, &sequence_set_green_255);
+        view_dispatcher_switch_to_view(app->view_dispatcher, LfRfidViewWidget);
+        return;
+    }
+
+    FuriString* display_text = furi_string_alloc();
     const char* manufacturer = protocol_dict_get_manufacturer(app->dict, app->protocol_id);
 
     if(strcasecmp(protocol, manufacturer) != 0 && strcasecmp(manufacturer, "N/A") != 0) {
@@ -54,6 +65,18 @@ bool lfrfid_scene_read_success_on_event(void* context, SceneManagerEvent event) 
     LfRfid* app = context;
     SceneManager* scene_manager = app->scene_manager;
     bool consumed = false;
+
+    if(app->sonic_read) {
+        if(event.type == SceneManagerEventTypeBack) {
+            scene_manager_stop(scene_manager);
+            view_dispatcher_stop(app->view_dispatcher);
+            return true;
+        }
+        if(event.type == SceneManagerEventTypeCustom && event.event == GuiButtonTypeCenter) {
+            return scene_manager_previous_scene(scene_manager);
+        }
+        return false;
+    }
 
     if(event.type == SceneManagerEventTypeBack) {
         scene_manager_next_scene(scene_manager, LfRfidSceneExitConfirm);
