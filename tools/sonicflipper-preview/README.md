@@ -1,4 +1,4 @@
-# SonicFlipper browser preview
+# KineticOS browser preview
 
 Open `index.html` directly in a browser. The simulator works offline and loads no external assets. Use the on-screen D-pad or the arrow keys, Enter, and Esc or Backspace.
 
@@ -9,13 +9,22 @@ Press Back three times to unlock without a PIN. Flipper 1.5.1 allows up to 600 m
 | Read NFC | NFC | `sonic-read` |
 | Read RFID | 125 kHz RFID | `sonic-read` |
 | Remotes | Infrared | `sonic-remotes` |
+| 2FA Key | U2F | Stock app |
 | Advanced | Stock loader menu | `loader_show_menu()` |
 
-**Present demo tag** simulates a tag arriving at the reader. The result shows the tag technology. In **Remotes**, open **Desk TV** and press OK on a saved command to see simulated send feedback. The native shortcut opens a single saved remote directly. Advanced shows the stock loader layout sideways on the portrait canvas and previews its standard app entry.
+**Present demo tag** simulates a tag arriving at the reader. The result shows the tag technology.
 
-The **Design mockups** and **Native firmware captures** sections show the concepts and the corresponding screens running in QEMU. Open any image to see the 64 × 128 PNG. All radio examples use fictional data.
+**Remotes** opens Saved, TVs, Audio, Projectors and A/C. Saved opens the fictional Desk TV remote. Use the four directional buttons to move through the two-column controls. Only the focused command shows its name. Long names scroll, and OK shows simulated send feedback.
 
-The tag screens use the `card.svg` and `check.svg` glyphs from Pixelarticons. [Pinned source](https://github.com/halfmage/pixelarticons/commit/c9ecc2da61afde85dbe539025e3d931c6152ad75) · [MIT license](assets/pixelarticons/LICENSE)
+**2FA Key** previews the stock USB U2F shortcut. Press OK to step through Connect USB, Key ready, Press OK and Approved. All four states are local to the simulator.
+
+**Advanced** shows the stock loader layout sideways on the portrait canvas. Press or hold OK to open it.
+
+The **Design mockups** are 64 × 128 screenshots of the browser simulator. The **Native firmware captures** were taken in QEMU. Open any image to see its original pixels. All radio examples use fictional data.
+
+The reader and remote controls use verbatim Pixelarticons glyphs. [Pinned source](https://github.com/halfmage/pixelarticons/commit/c9ecc2da61afde85dbe539025e3d931c6152ad75) · [MIT license](assets/pixelarticons/LICENSE)
+
+The preview wordmark is a 54 × 10 pixel bitmap from the Doto variable font at 10 px, weight 900 and roundness 0. The render uses a binary alpha mask and displays at 1:1 on the LCD. [Pinned Doto source](https://github.com/oliverlalan/Doto/tree/1c587f2eed62cb257055540ac2a15f356070414f) · [SIL Open Font License](assets/doto/OFL.txt)
 
 Run the state self-test from the repository root with Node.js.
 

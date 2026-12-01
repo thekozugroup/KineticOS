@@ -8,12 +8,12 @@ const font = {
     Y: "hha4444", Z: "v1248gv",
     a: "00e1fhf", b: "ggeenhe", c: "00fhggf", d: "11fhhhf", e: "00ehvge", f: "6gogggg",
     g: "00fhhf1", h: "ggeenhh", i: "4044444", j: "102222c", k: "gghikih", l: "4444446",
-    m: "00qlhhh", n: "00eenhh", o: "00ehhhe", p: "00uhhug", q: "00fhhf1", r: "00lokkg",
-    s: "00fg1he", t: "08s8886", u: "00hhhhf", v: "00hhha4", w: "00hhllb", x: "00ha4ah",
+    m: "00qlhhh", n: "00eenhh", o: "0069996", p: "00uhhug", q: "00fhhf1", r: "00lokkg",
+    s: "00fg1he", t: "04e4446", u: "00hhhhf", v: "00hhha4", w: "00hhllb", x: "00ha4ah",
     y: "00hhhf1", z: "00v248v",
     0: "ehjlphe", 1: "4c4444e", 2: "eh1248v", 3: "u11611u", 4: "26aiv22", 5: "vgug11u",
     6: "egguhhe", 7: "v124888", 8: "ehhehhe", 9: "ehhf11e",
-    "-": "000e000", "+": "004e400", ".": "0000004", " ": "0000000",
+    "-": "000e000", "+": "004e400", ".": "0000004", "/": "11248gg", " ": "0000000",
 };
 
 const glyphs = Object.fromEntries(Object.entries(font).map(([character, pattern]) => {
@@ -22,53 +22,34 @@ const glyphs = Object.fromEntries(Object.entries(font).map(([character, pattern]
     const columns = [16, 8, 4, 2, 1];
     while (ink && !(ink & columns[0])) columns.shift();
     while (ink && !(ink & columns.at(-1))) columns.pop();
-    return [character, { rows, columns: ink ? columns : [0, 0, 0] }];
+    return [character, { rows, columns: ink ? columns : [0] }];
 }));
 
-const robot = [
-    "..............##..............",
-    ".............####.............",
-    "..............##..............",
-    "..............##..............",
-    ".........############.........",
-    ".......################.......",
-    "......##################......",
-    "......##..............##......",
-    "....####..###....###..####....",
-    "....####..#.#....#.#..####....",
-    "....####..###....###..####....",
-    "....####..............####....",
-    "......##.....####.....##......",
-    "......##################......",
-    "........##############........",
-    "............######............",
-    ".........############.........",
-    "....######################....",
-    "...##..###..........###..##...",
-    "...##..###..####....###..##...",
-    "...##..###..#..##...###..##...",
-    "####...###..#####...###...####",
-    "#..#...###..........###...#..#",
-    "####....##############....####",
-    ".........############.........",
-    ".........###......###.........",
-    ".........###......###.........",
-    ".......#####......#####.......",
-    ".......#####......#####.......",
-];
+function loadImage(src) {
+    const image = new Image();
+    image.addEventListener("load", refresh);
+    image.src = src;
+    return image;
+}
 
-const tagIcons = Object.fromEntries(["card", "check"].map((name) => {
-    const icon = new Image();
-    icon.addEventListener("load", refresh);
-    icon.src = `assets/pixelarticons/${name}.svg`;
-    return [name, icon];
-}));
+const wordmark = loadImage("assets/doto/kineticos.png");
+const iconNames = new Set(["card", "check", ...KineticOS.remotes.flatMap(
+    ({ commands }) => commands.map(({ icon }) => icon),
+)]);
+const icons = Object.fromEntries(Array.from(iconNames, (name) => [
+    name, loadImage(`assets/pixelarticons/${name}.svg`),
+]));
+
+function textWidth(label) {
+    return Array.from(label).reduce((width, character) => width + glyphs[character].columns.length + 1, 0) - 1;
+}
 
 function render(ctx, state, now) {
     const black = "#111";
     const white = "#fff";
     const { screen } = state;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = white;
     ctx.fillRect(0, 0, 64, 128);
     ctx.fillStyle = black;
@@ -79,12 +60,9 @@ function render(ctx, state, now) {
         ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
     }
     function text(label, x, y, scale = 1, width = 64) {
-        const letters = Array.from(label, (c) => glyphs[c]);
-        if (x === null) {
-            const advance = letters.reduce((sum, glyph) => sum + glyph.columns.length + 1, 0) - 1;
-            x = Math.floor((width - advance * scale) / 2);
-        }
-        for (const { rows, columns } of letters) {
+        if (x === null) x = Math.floor((width - textWidth(label) * scale) / 2);
+        for (const character of label) {
+            const { rows, columns } = glyphs[character];
             rows.forEach((row, dy) => columns.forEach((bit, dx) => {
                 if (row & bit) rect(x + dx * scale, y + dy * scale, scale, scale);
             }));
@@ -92,25 +70,39 @@ function render(ctx, state, now) {
         }
     }
     function header(label) {
-        text(label, 3, 4);
-        frame(51, 4, 9, 6);
-        rect(60, 6, 1, 2);
-        rect(53, 6, 5, 2);
+        if (label) {
+            text(label, 3, 4);
+            frame(51, 4, 9, 6);
+            rect(60, 6, 1, 2);
+            rect(53, 6, 5, 2);
+        } else if (wordmark.naturalWidth) {
+            ctx.drawImage(wordmark, 5, 2);
+        }
         rect(0, 14, 64, 1);
     }
-    function footer(label) {
-        rect(0, 112, 64, 16);
+    function drawIcon(name, x, y, size, selected = false) {
+        const icon = icons[name];
+        if (!icon.naturalWidth) return;
+        if (selected) ctx.filter = "invert(1)";
+        ctx.drawImage(icon, x, y, size, size);
+        ctx.filter = "none";
+    }
+    function footer(label, hint) {
+        const y = hint ? 110 : 112;
+        rect(0, y, 64, 128 - y);
         ctx.fillStyle = white;
-        text(label, null, 117);
+        text(label, null, hint ? 111 : 117);
+        if (hint) text(hint, null, 120);
         ctx.fillStyle = black;
     }
     function rows(labels, y, active, spacing = 16) {
+        const [left, width, height, labelX] = screen === "home" ? [3, 58, 15, 8] : [2, 60, 14, 5];
         labels.forEach((label, index) => {
             if (index === active) {
-                rect(2, y, 60, 14);
+                rect(left, y, width, height);
                 ctx.fillStyle = white;
             }
-            text(label, 5, y + 4);
+            text(label, labelX, y + 4);
             ctx.fillStyle = black;
             y += spacing;
         });
@@ -118,10 +110,10 @@ function render(ctx, state, now) {
 
     if (screen === "advanced" || screen === "stock-entry") {
         ctx.setTransform(0, 1, -1, 0, 64, 0);
-        const count = Sonic.stock.length;
+        const count = KineticOS.stock.length;
         if (screen === "advanced") {
             [-1, 0, 1].forEach((delta) => {
-                const item = Sonic.stock[(state.stockIndex + delta + count) % count];
+                const item = KineticOS.stock[(state.stockIndex + delta + count) % count];
                 const y = 3 + (delta + 1) * 22;
                 frame(4, y, 14, 14);
                 text(item[0], 9, y + 4);
@@ -131,7 +123,7 @@ function render(ctx, state, now) {
             rect(125, 1, 1, 62);
             rect(124, 1 + Math.floor(54 * state.stockIndex / (count - 1)), 3, 8);
         } else {
-            text(Sonic.stock[state.stockIndex], null, 9, 2, 128);
+            text(KineticOS.stock[state.stockIndex], null, 9, 2, 128);
             text("Stock entry", null, 31, 1, 128);
             text("Back", null, 49, 1, 128);
         }
@@ -149,15 +141,17 @@ function render(ctx, state, now) {
     }
 
     if (screen === "locked" || screen === "idle") {
-        header("SONIC");
-        if (screen === "locked") text("Locked", null, 24, 1);
-        robot.forEach((row, y) => Array.from(row).forEach((pixel, x) => {
-            if (pixel === "#") {
-                const dx = Math.floor(x * 1.5);
-                const dy = Math.floor(y * 1.5);
-                rect(9 + dx, 40 + dy, Math.floor((x + 1) * 1.5) - dx, Math.floor((y + 1) * 1.5) - dy);
-            }
-        }));
+        header();
+        if (screen === "locked") text("Locked", null, 24);
+        const radius = 22;
+        for (let y = -radius; y < radius; y++) {
+            const halfWidth = Math.round(Math.sqrt(radius ** 2 - (y + .5) ** 2));
+            rect(32 - halfWidth, 62 + y, 2 * halfWidth, 1);
+        }
+        ctx.fillStyle = white;
+        rect(23, 59, 5, 6);
+        rect(36, 59, 5, 6);
+        ctx.fillStyle = black;
         if (screen === "locked" && !state.pinEnabled) {
             for (let index = 0; index < 3; index++) {
                 frame(21 + index * 8, 98, 6, 4);
@@ -191,10 +185,10 @@ function render(ctx, state, now) {
     }
 
     if (screen === "home") {
-        header("SONIC");
-        text("Apps", 4, 23, 2);
-        rows(Sonic.home.map(({ label }) => label), 45, state.homeIndex);
-        footer("OK open");
+        header();
+        rows(KineticOS.home.map(({ label }) => label), 26, state.homeIndex);
+        const advanced = KineticOS.home[state.homeIndex].screen === "advanced";
+        footer(advanced ? "OK Menu" : "OK Open", advanced ? "Hold OK Stock" : "Back Saver");
         return;
     }
 
@@ -203,8 +197,7 @@ function render(ctx, state, now) {
         const ready = screen.endsWith("ready");
         header(nfc ? "NFC" : "125 kHz");
         text(ready ? "Ready" : "Found", null, 24, 2);
-        const icon = ready ? tagIcons.card : tagIcons.check;
-        if (icon.naturalWidth) ctx.drawImage(icon, 20, 43);
+        drawIcon(ready ? "card" : "check", 20, 43, 24);
         if (ready) {
             text("Waiting", null, 79);
             text("for tag", null, 89);
@@ -217,17 +210,52 @@ function render(ctx, state, now) {
         return;
     }
 
-    header("IR");
-    if (screen === "remotes") {
-        text("Saved", null, 23, 2);
-        text("Remotes", null, 43);
-        rows(["Desk TV"], 66, 0);
-    } else {
-        text("Desk TV", null, 27);
-        rows(Sonic.commands, 45, state.commandIndex);
-        if (state.sentUntil) text("Demo sent", null, 101);
+    if (screen === "security-key") {
+        header("U2F");
+        text(KineticOS.securityKeySteps[state.securityKeyStep], null, 59);
+        return;
     }
-    footer("SIMULATED");
+
+    if (screen === "remotes") {
+        header("Remotes");
+        rows(KineticOS.remotes.map(({ label }) => label), 23, state.remoteIndex, 17);
+        footer("OK open");
+        return;
+    }
+
+    const remote = KineticOS.remotes[state.remoteIndex];
+    header("IR");
+    text(remote.title, null, 18);
+    remote.commands.forEach(({ icon }, index) => {
+        const x = 4 + (index % 2) * 30;
+        const y = 29 + Math.floor(index / 2) * 24;
+        const selected = index === state.commandIndex;
+        if (selected) rect(x, y, 26, 23);
+        else frame(x, y, 26, 23);
+        drawIcon(icon, x + 1, y, 24, selected);
+    });
+    footer(state.sentUntil ? "Demo sent" : "SIMULATED");
+
+    const label = remote.commands[state.commandIndex].label;
+    const width = 56;
+    const labelY = 103;
+    const overflow = textWidth(label) - width;
+    if (overflow <= 0) {
+        text(label, null, labelY);
+        return;
+    }
+
+    const hold = 800;
+    const pixelTime = 55;
+    const phase = Math.max(0, now - state.commandFocusedAt) % (hold * 2 + overflow * pixelTime);
+    const offset = Math.min(overflow, Math.max(0, Math.floor((phase - hold) / pixelTime)));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(4, labelY, width, 7);
+    ctx.clip();
+    text(label, 4 - offset, labelY);
+    ctx.restore();
+    return now + pixelTime;
 }
 
 const lcd = document.getElementById("lcd").getContext("2d", { alpha: false });
@@ -235,15 +263,17 @@ const title = document.getElementById("screen-title");
 const details = document.getElementById("screen-details");
 const launch = document.getElementById("launch");
 const tag = document.getElementById("present-tag");
-let state = Sonic.lock();
+let state = KineticOS.lock();
 let updateTimer;
 
 function refresh() {
     const now = performance.now();
-    state = Sonic.tick(state, now);
-    render(lcd, state, now);
-    const selected = Sonic.home[state.homeIndex].label;
-    const command = Sonic.commands[state.commandIndex];
+    state = KineticOS.tick(state, now);
+    const nextFrame = render(lcd, state, now) ?? Infinity;
+    const selected = KineticOS.home[state.homeIndex].label;
+    const remote = KineticOS.remotes[state.remoteIndex];
+    const command = state.screen === "commands" ? remote.commands[state.commandIndex].label : "";
+    const securityKeyStatus = KineticOS.securityKeySteps[state.securityKeyStep];
     const screens = {
         locked: ["Locked", state.pinEnabled ? "Press any device key to enter the demo PIN." : "Press Back three times quickly to open the app list."],
         idle: ["Screensaver", "OK returns to the app list. Hold Up for the lock menu."],
@@ -255,10 +285,16 @@ function refresh() {
         "rfid-ready": ["125 kHz RFID ready", "Present the demo tag to see a sample read. Back cancels."],
         "nfc-result": ["NFC result", "Simulated NTAG or Ultralight. OK scans again. Back returns to the app list."],
         "rfid-result": ["RFID result", "Simulated EM4100. OK scans again. Back returns to the app list."],
-        remotes: ["Saved remotes", "Open Desk TV with OK or return to the app list with Back."],
-        commands: ["Desk TV", state.sentUntil ? command + " demo sent." : command + " is selected. OK simulates sending. Back returns to the app list."],
-        advanced: ["Advanced", "Stock loader menu, sideways in the upright device. " + Sonic.stock[state.stockIndex] + " is selected."],
-        "stock-entry": [Sonic.stock[state.stockIndex], "Standard stock entry. Back returns to the loader menu."],
+        remotes: ["Remotes", remote.label + " is selected. OK opens its controls. Back returns to the app list."],
+        commands: [remote.title, state.sentUntil ? command + " demo sent." : command + " is selected. Use the arrows to move. OK simulates sending. Back returns to Remotes."],
+        "security-key": ["2FA Key", securityKeyStatus + ". " + [
+            "OK simulates connecting USB.",
+            "OK starts a demo request.",
+            "OK approves the demo request.",
+            "Back returns to the app list.",
+        ][state.securityKeyStep]],
+        advanced: ["Advanced", "Stock loader menu, sideways in the upright device. " + KineticOS.stock[state.stockIndex] + " is selected."],
+        "stock-entry": [KineticOS.stock[state.stockIndex], "Standard stock entry. Back returns to the loader menu."],
     };
     const [screenTitle, screenDetails] = screens[state.screen];
     if (title.textContent !== screenTitle) title.textContent = screenTitle;
@@ -268,16 +304,17 @@ function refresh() {
     tag.hidden = !showTag;
     launch.hidden = !state.launch;
     if (state.launch) {
-        const contract = state.launch.menu || state.launch.app + " • " + state.launch.args;
+        const { app, args, menu } = state.launch;
+        const contract = menu || (args ? app + " • " + args : app);
         if (launch.textContent !== contract) launch.textContent = contract;
     }
     clearTimeout(updateTimer);
-    const next = Sonic.nextUpdate(state, now);
+    const next = Math.min(KineticOS.nextUpdate(state, now), nextFrame);
     if (Number.isFinite(next)) updateTimer = setTimeout(refresh, Math.max(1, next - now));
 }
 
 function route(key, type) {
-    state = Sonic.input(state, key, performance.now(), type);
+    state = KineticOS.input(state, key, performance.now(), type);
     refresh();
 }
 
@@ -300,7 +337,7 @@ function begin(key) {
                 if (state.screen === screen) route(key, "repeat");
             }, 150);
         }
-    }, Sonic.longPress);
+    }, KineticOS.longPress);
 }
 
 function end(key, released) {
@@ -311,7 +348,7 @@ function end(key, released) {
     down.delete(key);
     delete buttons[key].dataset.pressed;
     if (state.screen !== press.screen) return;
-    if (released && performance.now() - press.began < Sonic.longPress) route(key, "short");
+    if (released && performance.now() - press.began < KineticOS.longPress) route(key, "short");
     if (state.screen === press.screen) route(key, "release");
 }
 
@@ -354,12 +391,12 @@ window.addEventListener("blur", () => {
 });
 
 tag.addEventListener("click", () => {
-    state = Sonic.presentTag(state);
+    state = KineticOS.presentTag(state);
     refresh();
 });
 for (const [id, pin] of [["replay-no-pin", false], ["replay-pin", true]]) {
     document.getElementById(id).addEventListener("click", () => {
-        state = Sonic.lock(pin);
+        state = KineticOS.lock(pin);
         lcd.canvas.focus({ preventScroll: true });
         refresh();
     });

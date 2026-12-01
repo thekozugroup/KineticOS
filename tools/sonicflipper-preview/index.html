@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>SonicFlipper UI Simulator</title>
+    <title>KineticOS UI Simulator</title>
     <link rel="stylesheet" href="preview.css">
     <script defer src="model.js"></script>
     <script defer src="simulator.js"></script>
@@ -11,7 +11,7 @@
 <body>
     <header class="topbar">
         <div class="wrap masthead">
-            <a class="wordmark" href="#simulator">SonicFlipper</a>
+            <a class="wordmark" href="#simulator">KineticOS</a>
             <a class="text-link" href="#screens">Screen previews <span aria-hidden="true">↓</span></a>
         </div>
     </header>
@@ -39,7 +39,7 @@
             <div class="inspector">
                 <p class="firmware">Flipper Zero <span aria-hidden="true">/</span> 1.5.1</p>
                 <h1>UI simulator</h1>
-                <p class="notice"><strong>Simulation only.</strong> NFC, RFID and infrared use fictional data.</p>
+                <p class="notice"><strong>Simulation only.</strong> Radio and USB key demos use fictional data.</p>
 
                 <div class="current">
                     <div class="current-label"><span aria-hidden="true"></span> Device screen</div>
@@ -73,16 +73,17 @@
                 <p>Each image opens as a 64 × 128 PNG.</p>
             </div>
             <div class="screens">
-                <figure><a href="screens/locked.png"><img src="screens/locked.png" width="64" height="128" loading="lazy" alt="Locked screen with a pixel robot mascot"></a><figcaption>Idle / lock</figcaption></figure>
+                <figure><a href="screens/locked.png"><img src="screens/locked.png" width="64" height="128" loading="lazy" alt="KineticOS lock screen with a two-eyed disk"></a><figcaption>Idle / lock</figcaption></figure>
                 <figure><a href="screens/pin.png"><img src="screens/pin.png" width="64" height="128" loading="lazy" alt="Directional PIN entry with four input cells"></a><figcaption>PIN entry</figcaption></figure>
-                <figure><a href="screens/home.png"><img src="screens/home.png" width="64" height="128" loading="lazy" alt="App list with Read NFC, Read RFID, Remotes and Advanced"></a><figcaption>App list</figcaption></figure>
+                <figure><a href="screens/home.png"><img src="screens/home.png" width="64" height="128" loading="lazy" alt="App list with Read NFC, Read RFID, Remotes, 2FA Key and Advanced"></a><figcaption>App list</figcaption></figure>
                 <figure><a href="screens/nfc-ready.png"><img src="screens/nfc-ready.png" width="64" height="128" loading="lazy" alt="NFC reader waiting for a simulated tag"></a><figcaption>NFC ready</figcaption></figure>
                 <figure><a href="screens/nfc-result.png"><img src="screens/nfc-result.png" width="64" height="128" loading="lazy" alt="Simulated NFC result with an NTAG example"></a><figcaption>NFC result</figcaption></figure>
                 <figure><a href="screens/rfid-ready.png"><img src="screens/rfid-ready.png" width="64" height="128" loading="lazy" alt="125 kHz RFID reader waiting for a simulated tag"></a><figcaption>RFID ready</figcaption></figure>
                 <figure><a href="screens/rfid-result.png"><img src="screens/rfid-result.png" width="64" height="128" loading="lazy" alt="Simulated RFID result with an EM4100 example"></a><figcaption>RFID result</figcaption></figure>
-                <figure><a href="screens/remotes.png"><img src="screens/remotes.png" width="64" height="128" loading="lazy" alt="Saved remotes list with the Desk TV example"></a><figcaption>Saved remotes</figcaption></figure>
-                <figure><a href="screens/commands.png"><img src="screens/commands.png" width="64" height="128" loading="lazy" alt="Desk TV commands with Power selected"></a><figcaption>Saved IR command</figcaption></figure>
+                <figure><a href="screens/remotes.png"><img src="screens/remotes.png" width="64" height="128" loading="lazy" alt="Remotes hub with Saved, TVs, Audio, Projectors and A/C"></a><figcaption>Remotes hub</figcaption></figure>
+                <figure><a href="screens/commands.png"><img src="screens/commands.png" width="64" height="128" loading="lazy" alt="Desk TV two-column icon controls with Power focused"></a><figcaption>Desk TV controls</figcaption></figure>
                 <figure><a href="screens/ir-sent.png"><img src="screens/ir-sent.png" width="64" height="128" loading="lazy" alt="Desk TV Power command with simulated send feedback"></a><figcaption>IR send feedback</figcaption></figure>
+                <figure><a href="screens/security-key.png"><img src="screens/security-key.png" width="64" height="128" loading="lazy" alt="Stock U2F shortcut demo showing Press OK"></a><figcaption>2FA Key</figcaption></figure>
                 <figure><a href="screens/advanced.png"><img src="screens/advanced.png" width="64" height="128" loading="lazy" alt="Stock landscape loader menu shown sideways in the upright device"></a><figcaption>Advanced</figcaption></figure>
             </div>
             <a class="text-link return" href="#simulator">Back to simulator <span aria-hidden="true">↑</span></a>

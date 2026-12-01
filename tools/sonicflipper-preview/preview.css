@@ -32,7 +32,7 @@ button { cursor: pointer; }
     padding: 26px 18px;
     border: 1px solid var(--line);
     border-radius: 10px;
-    background: radial-gradient(circle, #d5d5cf 1px, transparent 1.3px) 1px 1px / 13px 13px, #edede9;
+    background: #edede9;
 }
 .device {
     display: grid;

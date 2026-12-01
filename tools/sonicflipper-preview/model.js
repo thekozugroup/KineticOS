@@ -1,14 +1,49 @@
 "use strict";
 
-const Sonic = (() => {
+const KineticOS = (() => {
     const home = [
         { label: "Read NFC", screen: "nfc-ready", launch: { app: "NFC", args: "sonic-read" } },
         { label: "Read RFID", screen: "rfid-ready", launch: { app: "125 kHz RFID", args: "sonic-read" } },
         { label: "Remotes", screen: "remotes", launch: { app: "Infrared", args: "sonic-remotes" } },
+        { label: "2FA Key", screen: "security-key", launch: { app: "U2F" } },
         { label: "Advanced", screen: "advanced", launch: { menu: "loader_show_menu" } },
     ];
     const stock = ["Sub-GHz", "125 kHz RFID", "NFC", "Infrared", "GPIO", "iButton", "Bad USB", "U2F", "Settings", "Apps"];
-    const commands = ["Power", "Vol +", "Vol -"];
+    const power = { label: "Power", icon: "power" };
+    const volume = [
+        { label: "Mute", icon: "volume-x" },
+        { label: "Volume up", icon: "volume-3" },
+        { label: "Volume down", icon: "volume-1" },
+    ];
+    const television = [
+        power, ...volume,
+        { label: "Switch television input", icon: "switch" },
+        { label: "Open menu", icon: "menu" },
+    ];
+    const remotes = [
+        { label: "Saved", title: "Desk TV", commands: television },
+        { label: "TVs", title: "TVs", commands: television },
+        { label: "Audio", title: "Audio", commands: [
+            power, ...volume,
+            { label: "Play", icon: "play" },
+            { label: "Pause", icon: "pause" },
+        ] },
+        { label: "Projectors", title: "Projectors", commands: [
+            power, { label: "Select source", icon: "switch" },
+            { label: "Brightness up", icon: "plus" },
+            { label: "Brightness down", icon: "minus" },
+            { label: "Blank screen", icon: "monitor" },
+            { label: "Lamp mode", icon: "sun" },
+        ] },
+        { label: "A/C", title: "A/C", commands: [
+            power, { label: "Cooling mode", icon: "snowflake" },
+            { label: "Temperature up", icon: "plus" },
+            { label: "Temperature down", icon: "minus" },
+            { label: "Heating mode", icon: "sun" },
+            { label: "Sleep mode", icon: "moon" },
+        ] },
+    ];
+    const securityKeySteps = ["Connect USB", "Key ready", "Press OK", "Approved"];
     const demoPin = ["Up", "Right", "Down", "Left"];
     const backWindow = 600;
     const longPress = 300;
@@ -18,7 +53,8 @@ const Sonic = (() => {
         return {
             screen: "locked", pinEnabled, pin: [], pinFailures: 0, pinExpires: 0,
             wrongUntil: 0, waitUntil: 0, backCount: 0, backUntil: 0,
-            homeIndex: 0, stockIndex: 0, commandIndex: 0, sentUntil: 0, launch: null,
+            homeIndex: 0, stockIndex: 0, remoteIndex: 0, commandIndex: 0,
+            commandFocusedAt: 0, sentUntil: 0, securityKeyStep: 0, launch: null,
         };
     }
 
@@ -86,7 +122,9 @@ const Sonic = (() => {
         }
 
         const repeatMove = type === "repeat" && (key === "Up" || key === "Down");
-        if (type !== "short" && !repeatMove) return state;
+        const holdStock = type === "long" && key === "OK" &&
+            state.screen === "home" && home[state.homeIndex].screen === "advanced";
+        if (type !== "short" && !repeatMove && !holdStock) return state;
 
         const step = key === "Down" ? 1 : key === "Up" ? -1 : 0;
         const cycle = (index, count) => (index + step + count) % count;
@@ -95,7 +133,7 @@ const Sonic = (() => {
                 if (key === "Back") return { ...state, screen: "idle" };
                 if (key === "OK") {
                     const { screen, launch } = home[state.homeIndex];
-                    return { ...state, screen, launch, stockIndex: 0, commandIndex: 0, sentUntil: 0 };
+                    return { ...state, screen, launch, stockIndex: 0, remoteIndex: 0, securityKeyStep: 0 };
                 }
                 return step ? { ...state, homeIndex: cycle(state.homeIndex, home.length) } : state;
             case "idle":
@@ -108,14 +146,26 @@ const Sonic = (() => {
                 if (key === "OK") return { ...state, screen: state.screen.replace("result", "ready") };
                 break;
             case "remotes":
-                if (key === "OK") return { ...state, screen: "commands", commandIndex: 0 };
+                if (key === "OK") return { ...state, screen: "commands", commandIndex: 0, commandFocusedAt: now };
+                if (step) return { ...state, remoteIndex: cycle(state.remoteIndex, remotes.length) };
                 break;
-            case "commands":
-                if (step) {
-                    const commandIndex = Math.max(0, Math.min(commands.length - 1, state.commandIndex + step));
-                    return { ...state, commandIndex, sentUntil: 0 };
-                }
+            case "commands": {
+                if (key === "Back") return { ...state, screen: "remotes", sentUntil: 0 };
                 if (key === "OK") return { ...state, sentUntil: now + 1200 };
+
+                let commandIndex = state.commandIndex + step * 2;
+                if (key === "Left" && commandIndex % 2 === 1) commandIndex--;
+                if (key === "Right" && commandIndex % 2 === 0) commandIndex++;
+                const count = remotes[state.remoteIndex].commands.length;
+                if (commandIndex >= 0 && commandIndex < count && commandIndex !== state.commandIndex) {
+                    return { ...state, commandIndex, commandFocusedAt: now, sentUntil: 0 };
+                }
+                return state;
+            }
+            case "security-key":
+                if (key === "OK" && state.securityKeyStep < securityKeySteps.length - 1) {
+                    return { ...state, securityKeyStep: state.securityKeyStep + 1 };
+                }
                 break;
             case "advanced":
                 if (key === "OK") return { ...state, screen: "stock-entry" };
@@ -142,5 +192,5 @@ const Sonic = (() => {
         return state.sentUntil || Infinity;
     }
 
-    return { home, stock, commands, demoPin, longPress, lock, tick, input, presentTag, nextUpdate };
+    return { home, stock, remotes, securityKeySteps, demoPin, longPress, lock, tick, input, presentTag, nextUpdate };
 })();
