@@ -2,6 +2,7 @@
 
 #include <furi.h>
 #include <gui/elements.h>
+#include <gui/modules/file_browser.h>
 #include <math.h>
 #include <string.h>
 #include <strings.h>
@@ -29,6 +30,11 @@ typedef struct {
     InfraredApp* infrared;
     View* view;
 } InfraredQuickRemote;
+
+typedef struct {
+    ViewDispatcher* dispatcher;
+    bool selected;
+} InfraredQuickRemotePicker;
 
 static const Icon* infrared_quick_remote_icon(const char* name) {
     static const struct {
@@ -289,11 +295,40 @@ static bool infrared_quick_remote_find_only_saved(InfraredApp* infrared) {
     return found;
 }
 
-static bool infrared_quick_remote_pick(InfraredApp* infrared) {
-    DialogsFileBrowserOptions options;
-    dialog_file_browser_set_basic_options(&options, INFRARED_APP_EXTENSION, &I_ir_10px);
-    options.base_path = INFRARED_APP_FOLDER;
+static uint32_t infrared_quick_remote_back(void* context) {
+    UNUSED(context);
+    return VIEW_NONE;
+}
 
+static void infrared_quick_remote_file_selected(void* context) {
+    InfraredQuickRemotePicker* picker = context;
+    picker->selected = true;
+    view_dispatcher_switch_to_view(picker->dispatcher, VIEW_NONE);
+}
+
+static bool infrared_quick_remote_browse(InfraredApp* infrared) {
+    ViewDispatcher* dispatcher = infrared->view_dispatcher;
+    InfraredQuickRemotePicker picker = {.dispatcher = dispatcher};
+    FileBrowser* browser = file_browser_alloc(infrared->file_path);
+    View* view = file_browser_get_view(browser);
+    view_set_orientation(view, ViewOrientationVertical);
+    view_set_previous_callback(view, infrared_quick_remote_back);
+    file_browser_configure(
+        browser, INFRARED_APP_EXTENSION, INFRARED_APP_FOLDER, true, true, &I_ir_10px, true);
+    file_browser_set_callback(browser, infrared_quick_remote_file_selected, &picker);
+
+    view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
+    file_browser_start(browser, infrared->file_path);
+    view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
+    view_dispatcher_run(dispatcher);
+    view_dispatcher_remove_view(dispatcher, InfraredViewQuickRemote);
+    file_browser_stop(browser);
+    file_browser_free(browser);
+
+    return picker.selected;
+}
+
+static bool infrared_quick_remote_pick(InfraredApp* infrared) {
     bool selected = infrared_quick_remote_find_only_saved(infrared);
     if(!selected) furi_string_set(infrared->file_path, INFRARED_APP_FOLDER);
     while(storage_sd_status(infrared->storage) == FSE_OK) {
@@ -303,11 +338,7 @@ static bool infrared_quick_remote_pick(InfraredApp* infrared) {
             infrared_show_error_message(infrared, "No saved\nremotes");
             return false;
         }
-        if(!selected &&
-           !dialog_file_browser_show(
-               infrared->dialogs, infrared->file_path, infrared->file_path, &options)) {
-            return false;
-        }
+        if(!selected && !infrared_quick_remote_browse(infrared)) return false;
         selected = false;
         InfraredErrorCode error =
             infrared_remote_load(infrared->remote, furi_string_get_cstr(infrared->file_path));
@@ -324,6 +355,8 @@ static bool infrared_quick_remote_pick(InfraredApp* infrared) {
 }
 
 void infrared_quick_remote_run(InfraredApp* infrared) {
+    ViewDispatcher* dispatcher = infrared->view_dispatcher;
+    view_dispatcher_attach_to_gui(dispatcher, infrared->gui, ViewDispatcherTypeFullscreen);
     if(!infrared_quick_remote_pick(infrared)) return;
 
     View* view = view_alloc();
@@ -332,6 +365,7 @@ void infrared_quick_remote_run(InfraredApp* infrared) {
     view_set_orientation(view, ViewOrientationVertical);
     view_set_draw_callback(view, infrared_quick_remote_draw);
     view_set_input_callback(view, infrared_quick_remote_input);
+    view_set_previous_callback(view, infrared_quick_remote_back);
     view_allocate_model(view, ViewModelTypeLocking, sizeof(InfraredQuickRemoteModel));
     with_view_model(
         view,
@@ -346,9 +380,7 @@ void infrared_quick_remote_run(InfraredApp* infrared) {
         },
         false);
 
-    ViewDispatcher* dispatcher = infrared->view_dispatcher;
     view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
-    view_dispatcher_attach_to_gui(dispatcher, infrared->gui, ViewDispatcherTypeFullscreen);
     view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
     FuriEventLoopTimer* scroll_timer = furi_event_loop_timer_alloc(
         view_dispatcher_get_event_loop(dispatcher),

@@ -2,6 +2,7 @@
 #include "file_browser_worker.h"
 
 #include <gui/elements.h>
+#include <gui/view_i.h>
 #include <assets_icons.h>
 #include <toolbox/path.h>
 
@@ -488,11 +489,12 @@ static void browser_draw_frame(Canvas* canvas, uint16_t idx, bool scrollbar) {
         canvas, scrollbar ? 121 : 126, (Y_OFFSET + idx * FRAME_HEIGHT) + (FRAME_HEIGHT - 1));
 }
 
-static void browser_draw_loading(Canvas* canvas, FileBrowserModel* model) {
-    UNUSED(model);
-
-    uint8_t x = 128 / 2 - 24 / 2;
-    uint8_t y = 64 / 2 - 24 / 2;
+static void browser_draw_loading(Canvas* canvas) {
+    const size_t width = canvas_width(canvas);
+    const size_t height = canvas_height(canvas);
+    const bool portrait = height > width;
+    const size_t x = ((portrait ? width : 128) - 24) / 2;
+    const size_t y = ((portrait ? height : 64) - 24) / 2;
 
     canvas_draw_icon(canvas, x, y, &A_Loading_24);
 }
@@ -500,12 +502,35 @@ static void browser_draw_loading(Canvas* canvas, FileBrowserModel* model) {
 static void browser_draw_list(Canvas* canvas, FileBrowserModel* model) {
     uint32_t array_size = items_array_size(model->items);
     bool show_scrollbar = model->item_cnt > LIST_ITEMS;
+    const size_t width = canvas_width(canvas);
+    const size_t height = canvas_height(canvas);
+    const bool portrait = height > width;
+    const size_t list_y = portrait ? 19 : Y_OFFSET;
+    const size_t footer_y = height - 13;
+    const size_t row_pitch = portrait ? (footer_y - list_y) / LIST_ITEMS : FRAME_HEIGHT;
+    const size_t row_height = row_pitch - (portrait ? 2 : 0);
+    const size_t icon_x = portrait ? 5 : 2;
+    const size_t text_x = portrait ? 17 : 15;
+    const size_t text_width = portrait ? width - text_x - (show_scrollbar ? 8 : 4) :
+                                        (show_scrollbar ? MAX_LEN_PX - 6 : MAX_LEN_PX);
 
-    FuriString* filename;
-    filename = furi_string_alloc();
+    if(portrait) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str(canvas, 5, 12, "Select file");
+        canvas_draw_line(canvas, 0, 16, width - 1, 16);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_line(canvas, 0, footer_y, width - 1, footer_y);
+        canvas_draw_str(canvas, 3, height - 3, "OK Open");
+        canvas_draw_str_aligned(canvas, width - 3, height - 3, AlignRight, AlignBottom, "Back");
+    }
+
+    FuriString* filename = furi_string_alloc();
 
     for(uint32_t i = 0; i < MIN(model->item_cnt, LIST_ITEMS); i++) {
         int32_t idx = CLAMP((uint32_t)(i + model->list_offset), model->item_cnt, 0u);
+        const size_t row_y = list_y + i * row_pitch;
+        const size_t icon_y = row_y + (row_height - 10) / 2;
 
         BrowserItemType item_type = BrowserItemTypeLoading;
         uint8_t* custom_icon_data = NULL;
@@ -528,7 +553,14 @@ static void browser_draw_list(Canvas* canvas, FileBrowserModel* model) {
 
         size_t scroll_counter = model->scroll_counter;
         if(model->item_idx == idx) {
-            browser_draw_frame(canvas, i, show_scrollbar);
+            if(portrait) {
+                canvas_set_color(canvas, ColorBlack);
+                elements_slightly_rounded_box(
+                    canvas, 3, row_y, width - (show_scrollbar ? 8 : 6), row_height);
+                canvas_set_color(canvas, ColorWhite);
+            } else {
+                browser_draw_frame(canvas, i, show_scrollbar);
+            }
             if(scroll_counter < SCROLL_DELAY) {
                 scroll_counter = 0;
             } else {
@@ -541,19 +573,17 @@ static void browser_draw_list(Canvas* canvas, FileBrowserModel* model) {
 
         if(custom_icon_data) { //-V547
             // Currently only 10*10 icons are supported
-            canvas_draw_bitmap(
-                canvas, 2, Y_OFFSET + 1 + i * FRAME_HEIGHT, 10, 10, custom_icon_data);
+            canvas_draw_bitmap(canvas, icon_x, icon_y, 10, 10, custom_icon_data);
         } else if((item_type == BrowserItemTypeFile) && (model->file_icon)) {
-            canvas_draw_icon(canvas, 2, Y_OFFSET + 1 + i * FRAME_HEIGHT, model->file_icon);
+            canvas_draw_icon(canvas, icon_x, icon_y, model->file_icon);
         } else if(BrowserItemIcons[item_type] != NULL) {
-            canvas_draw_icon(
-                canvas, 2, Y_OFFSET + 1 + i * FRAME_HEIGHT, BrowserItemIcons[item_type]);
+            canvas_draw_icon(canvas, icon_x, icon_y, BrowserItemIcons[item_type]);
         }
         elements_scrollable_text_line(
             canvas,
-            15,
-            Y_OFFSET + 9 + i * FRAME_HEIGHT,
-            (show_scrollbar ? MAX_LEN_PX - 6 : MAX_LEN_PX),
+            text_x,
+            icon_y + 8,
+            text_width,
             filename,
             scroll_counter,
             (model->item_idx != idx));
@@ -562,9 +592,9 @@ static void browser_draw_list(Canvas* canvas, FileBrowserModel* model) {
     if(show_scrollbar) {
         elements_scrollbar_pos(
             canvas,
-            126,
-            Y_OFFSET,
-            canvas_height(canvas) - Y_OFFSET,
+            portrait ? width : 126,
+            list_y,
+            portrait ? row_pitch * (LIST_ITEMS - 1) + row_height : height - list_y,
             model->item_idx,
             model->item_cnt);
     }
@@ -588,7 +618,7 @@ static void file_browser_view_draw_callback(Canvas* canvas, void* _model) {
     FileBrowserModel* model = _model;
 
     if(model->folder_loading) {
-        browser_draw_loading(canvas, model);
+        browser_draw_loading(canvas);
     } else {
         browser_draw_list(canvas, model);
     }
@@ -597,6 +627,14 @@ static void file_browser_view_draw_callback(Canvas* canvas, void* _model) {
 static bool file_browser_view_input_callback(InputEvent* event, void* context) {
     FileBrowser* browser = context;
     furi_check(browser);
+
+    // The stock dialog only navigates on short Back presses.
+    if(event->key == InputKeyBack && event->type == InputTypeLong &&
+       (browser->view->orientation == ViewOrientationVertical ||
+        browser->view->orientation == ViewOrientationVerticalFlip)) {
+        return true;
+    }
+
     bool consumed = false;
     bool is_loading = false;
 
