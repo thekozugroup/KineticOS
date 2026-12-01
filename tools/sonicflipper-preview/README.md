@@ -15,6 +15,8 @@ Press Back three times to unlock without a PIN. Flipper 1.5.1 allows up to 600 m
 
 The **Design mockups** and **Native firmware captures** sections show the concepts and the corresponding screens running in QEMU. Open any image to see the 64 × 128 PNG. All radio examples use fictional data.
 
+The tag screens use the `card.svg` and `check.svg` glyphs from Pixelarticons. [Pinned source](https://github.com/halfmage/pixelarticons/commit/c9ecc2da61afde85dbe539025e3d931c6152ad75) · [MIT license](assets/pixelarticons/LICENSE)
+
 Run the state self-test from the repository root with Node.js.
 
 ```sh

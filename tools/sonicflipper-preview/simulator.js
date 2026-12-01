@@ -57,6 +57,13 @@ const robot = [
     ".......#####......#####.......",
 ];
 
+const tagIcons = Object.fromEntries(["card", "check"].map((name) => {
+    const icon = new Image();
+    icon.addEventListener("load", refresh);
+    icon.src = `assets/pixelarticons/${name}.svg`;
+    return [name, icon];
+}));
+
 function render(ctx, state, now) {
     const black = "#111";
     const white = "#fff";
@@ -108,10 +115,6 @@ function render(ctx, state, now) {
             y += spacing;
         });
     }
-    function sparkle(x, y) {
-        rect(x - 2, y, 5, 1);
-        rect(x, y - 2, 1, 5);
-    }
 
     if (screen === "advanced" || screen === "stock-entry") {
         ctx.setTransform(0, 1, -1, 0, 64, 0);
@@ -155,11 +158,6 @@ function render(ctx, state, now) {
                 rect(9 + dx, 40 + dy, Math.floor((x + 1) * 1.5) - dx, Math.floor((y + 1) * 1.5) - dy);
             }
         }));
-        sparkle(9, 49);
-        sparkle(54, 62);
-        rect(50, 46, 1, 1);
-        rect(13, 77, 1, 1);
-        rect(18, 86, 28, 1);
         if (screen === "locked" && !state.pinEnabled) {
             for (let index = 0; index < 3; index++) {
                 frame(21 + index * 8, 98, 6, 4);
@@ -205,19 +203,15 @@ function render(ctx, state, now) {
         const ready = screen.endsWith("ready");
         header(nfc ? "NFC" : "125 kHz");
         text(ready ? "Ready" : "Found", null, 24, 2);
+        const icon = ready ? tagIcons.card : tagIcons.check;
+        if (icon.naturalWidth) ctx.drawImage(icon, 20, 43);
         if (ready) {
-            frame(19, 50, 26, 17);
-            rect(20, 54, 24, 2);
-            frame(23, 59, 6, 4);
-            rect(29, 43, 6, 1);
-            rect(26, 46, 12, 1);
             text("Waiting", null, 79);
             text("for tag", null, 89);
         } else {
-            text(nfc ? "NTAG" : "EM4100", null, 49);
-            rect(13, 62, 38, 1);
-            text(nfc ? "Ultralight" : "125 kHz", null, 69);
-            text(nfc ? "OK Again" : "OK Retry", null, 94);
+            text(nfc ? "NTAG" : "EM4100", null, 71);
+            text(nfc ? "Ultralight" : "125 kHz", null, 82);
+            text(nfc ? "OK Again" : "OK Retry", null, 98);
         }
         footer("SIMULATED");
         return;
