@@ -12,10 +12,13 @@ KineticOS forks [Flipper Zero firmware 1.5.1](https://github.com/flipperdevices/
 
 ## Everyday workflows
 
-- On boot and after unlocking, show Read NFC, Read RFID, Remotes, and Advanced. Back opens the portrait saver.
+- On boot and after unlocking, show Read NFC, Read RFID, Remotes, 2FA Key, and Advanced. Back opens the portrait saver.
 - Selecting a reader starts detection and shows the tag technology. Advanced provides the stock reader workflows.
 - Remotes lets you pick a saved remote or a universal device category. Pick a button and press OK to send. Keep the existing IR file format and universal preset database.
+- 2FA Key opens the stock USB U2F security key with connection and approval states. Press OK for each host request. Services must support U2F. Existing registrations depend on the original device and its U2F files. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
 - For a third-party portrait port, start with an app you use. Keep its data files and workflow, adapt its views and button mapping, and test return paths and long labels at 64 × 128. Rebuild against SDK 88.2 when imports differ. [Flipper app packaging](https://developer.flipper.net/flipperzero/doxygen/apps_on_sd_card.html)
+
+The interface follows the Apple HIG principles of clear labels, visible feedback, and understandable navigation. Start common tasks from the launcher. Use one prompt to explain the current state, keep Back in a predictable position, and show the selected IR function before sending. [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/design-principles/)
 
 ## Rust
 
