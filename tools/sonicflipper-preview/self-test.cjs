@@ -30,7 +30,14 @@ assert.equal(input(noPin, "Back", 300, "long").backCount, 0);
 const appList = play(noPin, ["Back", "Back", "Back"]);
 assert.equal(appList.screen, "home");
 assert.equal(appList.homeIndex, 0);
-assert.equal(input(appList, "Up", 400, "long").screen, "locked");
+const lockMenu = input(appList, "Up", 400, "long");
+assert.equal(lockMenu.screen, "lock-menu");
+assert.equal(tap(lockMenu, "OK", 500).screen, "locked");
+assert.equal(tap(lockMenu, "Back", 500).screen, "home");
+const saver = tap(appList, "Back", 400);
+assert.equal(saver.screen, "idle");
+assert.equal(tap(saver, "OK", 500).screen, "home");
+assert.equal(input(saver, "Up", 500, "long").screen, "lock-menu");
 assert.equal(tap(appList, "Up", 400).homeIndex, home.length - 1);
 assert.deepEqual(home.map(({ label, launch }) => [label, launch]), [
     ["Read NFC", { app: "NFC", args: "sonic-read" }],
@@ -70,6 +77,7 @@ for (const [index, radio] of ["nfc", "rfid"].entries()) {
     assert.equal(tap(ready, "OK", 700).screen, ready.screen);
     const result = presentTag(ready);
     assert.equal(result.screen, radio + "-result");
+    assert.equal(tap(result, "OK", 700).screen, radio + "-ready");
     assert.equal(tap(ready, "Back", 700).screen, "home");
     const returned = tap(result, "Back", 700);
     assert.equal(returned.screen, "home");
@@ -85,13 +93,12 @@ const commands = play(remotes, ["OK", "Down"], 700);
 assert.equal(commands.screen, "commands");
 assert.equal(commands.commandIndex, 1);
 const sending = input(commands, "OK", 900, "press");
-assert.equal(sending.irHeld, true);
-assert.equal(tap(sending, "Back", 910).screen, "commands");
-const sent = input(sending, "OK", 1000, "release");
-assert.equal(sent.irHeld, false);
+assert.equal(sending.sentUntil, 0);
+assert.equal(input(sending, "OK", 950, "long").sentUntil, 0);
+const sent = input(sending, "OK", 1000, "short");
 assert.equal(sent.sentUntil, 2200);
 assert.equal(tick(sent, 2200).sentUntil, 0);
-assert.equal(play(sent, ["Back", "Back"], 1100).screen, "home");
+assert.equal(tap(sent, "Back", 1100).screen, "home");
 
 const advanced = play(appList, ["Up", "OK"], 400);
 assert.equal(advanced.screen, "advanced");

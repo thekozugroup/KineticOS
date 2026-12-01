@@ -2,7 +2,7 @@
 
 Open `index.html` directly in a browser. The simulator works offline and loads no external assets. Use the on-screen D-pad or the arrow keys, Enter, and Esc or Backspace.
 
-Press Back three times to unlock without a PIN. Flipper 1.5.1 allows up to 600 ms between Back events. **Try demo PIN** starts a separate example with a fixed directional PIN. Hold Up from the app list to lock.
+Press Back three times to unlock without a PIN. Flipper 1.5.1 allows up to 600 ms between Back events. **Try demo PIN** starts a separate example with a fixed directional PIN. From the app list, Back opens the screensaver and OK returns to the list. Hold Up to open the lock menu.
 
 | App list | Native destination | Argument or action |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Press Back three times to unlock without a PIN. Flipper 1.5.1 allows up to 600 m
 | Remotes | Infrared | `sonic-remotes` |
 | Advanced | Stock loader menu | `loader_show_menu()` |
 
-**Present demo tag** simulates a tag arriving at the reader. In **Remotes**, open **Desk TV** and press OK on a saved command to see simulated send feedback. Advanced shows the stock loader layout sideways on the portrait canvas and previews its standard app entry.
+**Present demo tag** simulates a tag arriving at the reader. The result shows the tag technology. In **Remotes**, open **Desk TV** and press OK on a saved command to see simulated send feedback. The native shortcut opens a single saved remote directly. Advanced shows the stock loader layout sideways on the portrait canvas and previews its standard app entry.
 
 The **Screen previews** section collects the original 64 × 128 PNGs. Open any image to see the native-size file. All radio examples use fictional data.
 
@@ -20,3 +20,19 @@ Run the state self-test from the repository root with Node.js.
 ```sh
 node tools/sonicflipper-preview/self-test.cjs
 ```
+
+## Native firmware emulator on this Mac
+
+The firmware package is `dist/sonicflipper-f7-update.tgz` in the local checkout. The emulator uses a virtual SD card. Start it from the repository root.
+
+```sh
+tool_cache="$HOME/Library/Caches/AI-Development/SonicFlipper"
+emu="$tool_cache/emu-v0.1.0/flipperemu"
+export PATH="$tool_cache/fbt-1.5.1/toolchain/current/bin:/opt/homebrew/sbin:$PATH"
+"$emu" -d demo run --headless --detach --audio none -f "$PWD/dist/sonicflipper-f7-update.tgz"
+"$emu" -d demo wait --timeout 20
+"$emu" -d demo shot --text
+"$emu" -d demo stop
+```
+
+The native emulator treats the keyboard directions as physical Flipper buttons. On portrait screens, Left moves up and Right moves down. OK selects the current item. Advanced opens the stock landscape menu.

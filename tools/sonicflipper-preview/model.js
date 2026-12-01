@@ -18,7 +18,7 @@ const Sonic = (() => {
         return {
             screen: "locked", pinEnabled, pin: [], pinFailures: 0, pinExpires: 0,
             wrongUntil: 0, waitUntil: 0, backCount: 0, backUntil: 0,
-            homeIndex: 0, stockIndex: 0, commandIndex: 0, irHeld: false, sentUntil: 0, launch: null,
+            homeIndex: 0, stockIndex: 0, commandIndex: 0, sentUntil: 0, launch: null,
         };
     }
 
@@ -80,33 +80,42 @@ const Sonic = (() => {
         }
 
         if (state.screen === "pin-wait") return state;
-        if (state.screen === "commands") {
-            if (state.irHeld) {
-                if (key === "OK" && type === "release") return { ...state, irHeld: false, sentUntil: now + 1200 };
-                return state;
-            }
-            if (key === "OK" && type === "press") return { ...state, irHeld: true, sentUntil: 0 };
+        if (type === "long" && key === "Up" &&
+            (state.screen === "home" || state.screen === "idle")) {
+            return { ...state, screen: "lock-menu", lockReturn: state.screen };
         }
 
-        if (type === "long" && state.screen === "home" && key === "Up") return lock(state.pinEnabled);
         const repeatMove = type === "repeat" && (key === "Up" || key === "Down");
-        if (type !== "short" && !repeatMove && !(type === "long" && key === "Back")) return state;
+        if (type !== "short" && !repeatMove) return state;
 
         const step = key === "Down" ? 1 : key === "Up" ? -1 : 0;
         const cycle = (index, count) => (index + step + count) % count;
         switch (state.screen) {
             case "home":
+                if (key === "Back") return { ...state, screen: "idle" };
                 if (key === "OK") {
                     const { screen, launch } = home[state.homeIndex];
                     return { ...state, screen, launch, stockIndex: 0, commandIndex: 0, sentUntil: 0 };
                 }
                 return step ? { ...state, homeIndex: cycle(state.homeIndex, home.length) } : state;
+            case "idle":
+                return key === "OK" ? { ...state, screen: "home" } : state;
+            case "lock-menu":
+                if (key === "OK") return lock(state.pinEnabled);
+                return key === "Back" ? { ...state, screen: state.lockReturn } : state;
+            case "nfc-result":
+            case "rfid-result":
+                if (key === "OK") return { ...state, screen: state.screen.replace("result", "ready") };
+                break;
             case "remotes":
                 if (key === "OK") return { ...state, screen: "commands", commandIndex: 0 };
                 break;
             case "commands":
-                if (step) return { ...state, commandIndex: cycle(state.commandIndex, commands.length), sentUntil: 0 };
-                if (key === "Back") return { ...state, screen: "remotes", sentUntil: 0 };
+                if (step) {
+                    const commandIndex = Math.max(0, Math.min(commands.length - 1, state.commandIndex + step));
+                    return { ...state, commandIndex, sentUntil: 0 };
+                }
+                if (key === "OK") return { ...state, sentUntil: now + 1200 };
                 break;
             case "advanced":
                 if (key === "OK") return { ...state, screen: "stock-entry" };
@@ -117,7 +126,7 @@ const Sonic = (() => {
                 break;
         }
 
-        return key === "Back" ? { ...state, screen: "home", launch: null } : state;
+        return key === "Back" ? { ...state, screen: "home", launch: null, sentUntil: 0 } : state;
     }
 
     function presentTag(state) {

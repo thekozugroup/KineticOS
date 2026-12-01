@@ -136,9 +136,18 @@ function render(ctx, state, now) {
         return;
     }
 
-    if (screen === "locked") {
+    if (screen === "lock-menu") {
+        ctx.setTransform(0, 1, -1, 0, 64, 0);
+        text("Lock menu", null, 7, 2, 128);
+        text("OK Lock", null, 31, 1, 128);
+        text("Back Cancel", null, 48, 1, 128);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        return;
+    }
+
+    if (screen === "locked" || screen === "idle") {
         header("SONIC");
-        text("Locked", null, 24, 1);
+        if (screen === "locked") text("Locked", null, 24, 1);
         robot.forEach((row, y) => Array.from(row).forEach((pixel, x) => {
             if (pixel === "#") {
                 const dx = Math.floor(x * 1.5);
@@ -151,13 +160,13 @@ function render(ctx, state, now) {
         rect(50, 46, 1, 1);
         rect(13, 77, 1, 1);
         rect(18, 86, 28, 1);
-        if (!state.pinEnabled) {
+        if (screen === "locked" && !state.pinEnabled) {
             for (let index = 0; index < 3; index++) {
                 frame(21 + index * 8, 98, 6, 4);
                 if (index < state.backCount) rect(22 + index * 8, 99, 4, 2);
             }
         }
-        footer(state.pinEnabled ? "Any key" : "Back x3");
+        footer(screen === "idle" ? "OK open" : state.pinEnabled ? "Any key" : "Back x3");
         return;
     }
 
@@ -205,11 +214,10 @@ function render(ctx, state, now) {
             text("Waiting", null, 79);
             text("for tag", null, 89);
         } else {
-            text(nfc ? "NTAG213" : "EM4100", null, 49);
+            text(nfc ? "NTAG" : "EM4100", null, 49);
             rect(13, 62, 38, 1);
-            text(nfc ? "UID" : "Tag ID", null, 69);
-            text(nfc ? "04 A1 B2" : "12 34 56", null, 83);
-            text(nfc ? "C3 D4 E5 F6" : "78 90", null, 94);
+            text(nfc ? "Ultralight" : "125 kHz", null, 69);
+            text(nfc ? "OK Again" : "OK Retry", null, 94);
         }
         footer("SIMULATED");
         return;
@@ -223,7 +231,7 @@ function render(ctx, state, now) {
     } else {
         text("Desk TV", null, 27);
         rows(Sonic.commands, 45, state.commandIndex);
-        if (state.irHeld || state.sentUntil) text(state.irHeld ? "Sending" : "Demo sent", null, 101);
+        if (state.sentUntil) text("Demo sent", null, 101);
     }
     footer("SIMULATED");
 }
@@ -244,15 +252,17 @@ function refresh() {
     const command = Sonic.commands[state.commandIndex];
     const screens = {
         locked: ["Locked", state.pinEnabled ? "Press any device key to enter the demo PIN." : "Press Back three times quickly to open the app list."],
+        idle: ["Screensaver", "OK returns to the app list. Hold Up for the lock menu."],
+        "lock-menu": ["Lock menu", "OK locks the device. Back cancels."],
         pin: ["Enter PIN", state.wrongUntil ? "Wrong PIN. Try again." : "Use Up, Right, Down, Left, then OK. Back clears the entry or exits when it is empty. " + state.pin.length + " entered."],
         "pin-wait": ["PIN locked", "Try again in " + Math.ceil((state.waitUntil - now) / 1000) + " seconds."],
-        home: ["App list", selected + " is selected. Use Up or Down to move, OK to open, or hold Up to lock."],
+        home: ["App list", selected + " is selected. OK opens it. Back opens the screensaver. Hold Up for the lock menu."],
         "nfc-ready": ["NFC ready", "Present the demo tag to see a sample read. Back cancels."],
         "rfid-ready": ["125 kHz RFID ready", "Present the demo tag to see a sample read. Back cancels."],
-        "nfc-result": ["NFC result", "Simulated NTAG213. UID 04 A1 B2 C3 D4 E5 F6. Back returns to the app list."],
-        "rfid-result": ["RFID result", "Simulated EM4100. ID 12 34 56 78 90. Back returns to the app list."],
+        "nfc-result": ["NFC result", "Simulated NTAG or Ultralight. OK scans again. Back returns to the app list."],
+        "rfid-result": ["RFID result", "Simulated EM4100. OK scans again. Back returns to the app list."],
         remotes: ["Saved remotes", "Open Desk TV with OK or return to the app list with Back."],
-        commands: ["Desk TV", state.irHeld ? "Simulating " + command + "." : state.sentUntil ? command + " demo sent." : command + " is selected. OK simulates sending. Back returns to saved remotes."],
+        commands: ["Desk TV", state.sentUntil ? command + " demo sent." : command + " is selected. OK simulates sending. Back returns to the app list."],
         advanced: ["Advanced", "Stock loader menu, sideways in the upright device. " + Sonic.stock[state.stockIndex] + " is selected."],
         "stock-entry": [Sonic.stock[state.stockIndex], "Standard stock entry. Back returns to the loader menu."],
     };
