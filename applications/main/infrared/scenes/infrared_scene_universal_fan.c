@@ -12,7 +12,7 @@ void infrared_scene_universal_fan_on_enter(void* context) {
         {.record = "Rotate",
          .label = "Rotate",
          .kinetic_icon = &I_KineticRemote_corner_up_left_24x24},
-        {.record = "Timer", .label = "Timer", .kinetic_icon = &I_Clock_18x18},
+        {.record = "Timer", .label = "Timer", .kinetic_icon = &I_KineticRemote_clock_24x24},
     };
 
     infrared_brute_force_set_db_filename(

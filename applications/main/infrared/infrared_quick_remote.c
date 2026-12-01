@@ -1,4 +1,5 @@
 #include "infrared_app_i.h"
+#include "infrared_remote_draw.h"
 
 #include <furi.h>
 #include <gui/elements.h>
@@ -9,10 +10,8 @@
 
 #define INFRARED_QUICK_COLUMNS 2U
 #define INFRARED_QUICK_ROWS    3U
-#define INFRARED_QUICK_ROW_H   28U
-#define INFRARED_QUICK_CELL_H  26U
-#define INFRARED_QUICK_ICON    24U
-#define INFRARED_QUICK_TOP     18U
+#define INFRARED_QUICK_ROW_H   30U
+#define INFRARED_QUICK_TOP     17U
 
 #define INFRARED_QUICK_SCROLL_MS    250U
 #define INFRARED_QUICK_SCROLL_DELAY 3U
@@ -124,11 +123,10 @@ static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
     const size_t first = model->first_row * INFRARED_QUICK_COLUMNS;
     const size_t row_count = (count + INFRARED_QUICK_COLUMNS - 1) / INFRARED_QUICK_COLUMNS;
     const uint8_t width = canvas_width(canvas);
-    const uint8_t column_width = (width - 4) / INFRARED_QUICK_COLUMNS;
-    const uint8_t cell_width = column_width - 2;
+    const uint8_t column_width = width / INFRARED_QUICK_COLUMNS;
     const uint8_t grid_height =
-        (INFRARED_QUICK_ROWS - 1) * INFRARED_QUICK_ROW_H + INFRARED_QUICK_CELL_H;
-    const uint8_t footer = INFRARED_QUICK_TOP + INFRARED_QUICK_ROWS * INFRARED_QUICK_ROW_H + 1;
+        (INFRARED_QUICK_ROWS - 1) * INFRARED_QUICK_ROW_H + InfraredRemoteCellHeight;
+    const uint8_t footer = canvas_height(canvas) - 25;
     const size_t title_scroll = infrared_quick_remote_scroll_offset(model->title_scroll);
     const size_t command_scroll = infrared_quick_remote_scroll_offset(model->command_scroll);
 
@@ -141,21 +139,12 @@ static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
     canvas_set_bitmap_mode(canvas, true);
     for(size_t i = first; i < MIN(count, first + INFRARED_QUICK_ROWS * INFRARED_QUICK_COLUMNS);
         ++i) {
-        const uint8_t x = 2 + (i % INFRARED_QUICK_COLUMNS) * column_width;
+        const uint8_t center_x = (i % INFRARED_QUICK_COLUMNS) * column_width + column_width / 2;
         const uint8_t y =
             INFRARED_QUICK_TOP + ((i - first) / INFRARED_QUICK_COLUMNS) * INFRARED_QUICK_ROW_H;
-        if(i == model->selected) {
-            elements_slightly_rounded_box(canvas, x, y, cell_width, INFRARED_QUICK_CELL_H);
-            canvas_set_color(canvas, ColorWhite);
-        } else {
-            elements_slightly_rounded_frame(canvas, x, y, cell_width, INFRARED_QUICK_CELL_H);
-        }
-        canvas_draw_icon(
-            canvas,
-            x + (cell_width - INFRARED_QUICK_ICON) / 2,
-            y + (INFRARED_QUICK_CELL_H - INFRARED_QUICK_ICON) / 2,
-            infrared_quick_remote_icon(infrared_remote_get_signal_name(model->remote, i)));
-        canvas_set_color(canvas, ColorBlack);
+        const char* name = infrared_remote_get_signal_name(model->remote, i);
+        const Icon* icon = infrared_quick_remote_icon(name);
+        infrared_remote_draw_button(canvas, center_x, y, icon, i == model->selected);
     }
     canvas_set_bitmap_mode(canvas, false);
     if(row_count > INFRARED_QUICK_ROWS) {

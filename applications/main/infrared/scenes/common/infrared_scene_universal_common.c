@@ -1,7 +1,7 @@
 #include "infrared_scene_universal_common.h"
+#include "../../infrared_remote_draw.h"
 
 #include <dolphin/dolphin.h>
-#include <gui/elements.h>
 
 #pragma pack(push, 1)
 typedef union {
@@ -40,10 +40,13 @@ static void infrared_kinetic_preset_draw(Canvas* canvas, void* context) {
     const InfraredKineticPresetModel* model = context;
     const uint8_t grid_top = 14;
     const uint8_t column_width = canvas_width(canvas) / 2;
-    const uint8_t cell_width = column_width - 4;
     const uint8_t footer = canvas_height(canvas) - 10;
-    const uint8_t row_height = (footer - grid_top) / (model->button_count / 2);
-    const uint8_t cell_height = MIN(26, row_height - 1);
+    const uint8_t grid_height = footer - grid_top;
+    const uint8_t rows = model->button_count / 2;
+    // Keep the two-row preset close to the stock Projector row pitch.
+    const uint8_t row_pitch = MIN(36, (grid_height + rows / 2) / rows);
+    const uint8_t top =
+        grid_top + (grid_height - (rows - 1) * row_pitch - InfraredRemoteCellHeight) / 2;
 
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
@@ -53,21 +56,10 @@ static void infrared_kinetic_preset_draw(Canvas* canvas, void* context) {
 
     canvas_set_bitmap_mode(canvas, true);
     for(size_t i = 0; i < model->button_count; ++i) {
-        const Icon* icon = model->buttons[i].icon;
-        const uint8_t x = 2 + (i % 2) * column_width;
-        const uint8_t y = grid_top + (i / 2) * row_height + (row_height - cell_height) / 2;
-        if(i == model->selected) {
-            elements_slightly_rounded_box(canvas, x, y, cell_width, cell_height);
-            canvas_set_color(canvas, ColorWhite);
-        } else {
-            elements_slightly_rounded_frame(canvas, x, y, cell_width, cell_height);
-        }
-        canvas_draw_icon(
-            canvas,
-            x + (cell_width - icon_get_width(icon)) / 2,
-            y + (cell_height - icon_get_height(icon)) / 2,
-            icon);
-        canvas_set_color(canvas, ColorBlack);
+        const uint8_t center_x = (i % 2) * column_width + column_width / 2;
+        const uint8_t y = top + (i / 2) * row_pitch;
+        infrared_remote_draw_button(
+            canvas, center_x, y, model->buttons[i].icon, i == model->selected);
     }
     canvas_set_bitmap_mode(canvas, false);
 
