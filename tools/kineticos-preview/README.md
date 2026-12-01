@@ -12,7 +12,7 @@ Press Back three times to unlock. Hold Up from the launcher or saver for the loc
 | 2FA Key | Portrait USB U2F security key |
 | Advanced | Direct entries for full NFC, RFID, Infrared, Sub-GHz, iButton, GPIO, Apps, and Settings via the full menu |
 
-Remotes uses two columns of 24 × 22 controls, with proportions based on stock portrait panels. The saved picker opens folders in portrait. The focused command's name is shown below it, and long saved names scroll. Press OK to transmit. On a universal preset, OK starts the stock search. OK pauses the search, and Back stops it while running.
+Remotes uses two columns of 24 × 22 controls, with rounded frames and proportions based on stock portrait panels. The saved picker opens folders in portrait. The focused command's name is shown below it, and long saved names scroll. Press OK to transmit. On a universal preset, OK starts the stock search. OK pauses the search, and Back stops it while running.
 
 2FA Key uses the stock USB U2F application. Press OK once the host asks to register or sign in. It supports services that accept U2F as a second factor. The emulator uses test keys, so its registration signature cannot validate against the real device's attestation certificate. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
 
@@ -38,8 +38,8 @@ The browser gallery includes actual 64 × 128 firmware captures. Run the state c
 
 ## Verification
 
-The local firmware tag is `kineticos-0.1.0` at commit `6182bc77`. The final package is built on Flipper firmware 1.5.1, with the original SDK 88.2 symbol table and the official radio transmit policy.
+The local firmware tag is `kineticos-0.1.0` at commit `753ec59a`. The final package is built on Flipper firmware 1.5.1, with the original SDK 88.2 symbol table and the official radio transmit policy.
 
 QEMU tested the launcher, virtual NFC and RFID tags, saved remote folders, all five preset screens, deliberate IR sending, and USB U2F user presence and test sign-in. Both PIN and non-PIN unlock returned straight to the launcher during development. Metronome 1.4 and Pomodoro Timer 1.5 ran against SDK 88.2. The offline Chrome preview and Node state tests cover the same navigation.
 
-The SHA-256 of the update archive is `0d49be5ac5141d5b98d8d13ade59b399f6c1551b09be270125dde857cc54d5b3`. Physical Flipper and microSD testing awaits approval.
+The SHA-256 of the update archive is `7be94f55a402d446de3007b9151e5230cf4edb34ba0856722a2d813609a08824`. Physical Flipper and microSD testing awaits approval.
