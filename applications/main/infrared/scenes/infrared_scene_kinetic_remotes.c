@@ -90,7 +90,6 @@ void infrared_kinetic_remotes_run(InfraredApp* infrared) {
     with_view_model(view, size_t * selected, { *selected = 0; }, false);
 
     ViewDispatcher* dispatcher = infrared->view_dispatcher;
-    infrared->kinetic_pause_hint = NULL;
     view_set_orientation(loading_get_view(infrared->loading), ViewOrientationVertical);
     view_dispatcher_add_view(dispatcher, InfraredViewKineticRemotes, view);
     view_dispatcher_attach_to_gui(dispatcher, infrared->gui, ViewDispatcherTypeFullscreen);

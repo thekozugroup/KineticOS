@@ -11,6 +11,7 @@ typedef struct {
     uint8_t y;
     const Icon* icon;
     const Icon* selected_icon;
+    const Icon* kinetic_icon;
 } InfraredUniversalButton;
 
 void infrared_scene_universal_common_add_buttons(
