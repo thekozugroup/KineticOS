@@ -55,6 +55,12 @@ function textWidth(label) {
     return Array.from(label).reduce((width, character) => width + glyphs[character].columns.length + 1, 0) - 1;
 }
 
+// Native u8g2 corner insets, measured in whole LCD pixels from the top or bottom edge.
+const roundedInsets = {
+    3: [2, 1],
+    4: [3, 1, 1],
+};
+
 function render(ctx, state, now) {
     const black = "#111";
     const white = "#fff";
@@ -69,6 +75,20 @@ function render(ctx, state, now) {
     function frame(x, y, w, h) {
         ctx.strokeStyle = ctx.fillStyle;
         ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+    }
+    function roundedRect(x, y, w, h, radius, filled = true) {
+        const insets = roundedInsets[radius];
+        for (let row = 0; row < h; row++) {
+            const edge = Math.min(row, h - 1 - row);
+            const inset = insets[edge] ?? 0;
+            if (filled || edge === 0) {
+                rect(x + inset, y + row, w - 2 * inset, 1);
+            } else {
+                const strokeWidth = Math.max(1, (insets[edge - 1] ?? 0) - inset);
+                rect(x + inset, y + row, strokeWidth, 1);
+                rect(x + w - inset - strokeWidth, y + row, strokeWidth, 1);
+            }
+        }
     }
     function text(label, x, y, scale = 1, width = 64) {
         if (x === null) x = Math.floor((width - textWidth(label) * scale) / 2);
@@ -116,7 +136,7 @@ function render(ctx, state, now) {
         const [left, width, height, labelX] = screen === "home" ? [3, 58, 15, 8] : [2, 60, 14, 5];
         labels.forEach((label, index) => {
             if (index === active) {
-                rect(left, y, width, height);
+                roundedRect(left, y, width, height, 4);
                 ctx.fillStyle = white;
             }
             text(label, labelX, y + 4);
@@ -133,10 +153,7 @@ function render(ctx, state, now) {
             const selected = index === state.advancedIndex;
             const settingsHint = selected && item === "Settings";
             if (selected) {
-                const height = settingsHint ? 19 : 11;
-                rect(4, y, 56, height);
-                rect(3, y + 1, 58, height - 2);
-                rect(2, y + 2, 60, height - 4);
+                roundedRect(2, y, 60, settingsHint ? 19 : 11, 3);
                 ctx.fillStyle = white;
             }
             const x = Math.min(5, Math.floor((64 - textWidth(item)) / 2));
@@ -291,14 +308,7 @@ function render(ctx, state, now) {
         const x = 4 + (index % 2) * 32;
         const y = gridTop + Math.floor(index / 2) * rowPitch + rowInset;
         const selected = index === state.commandIndex;
-        rect(x + 1, y, cellWidth - 2, 1);
-        rect(x + 1, y + cellHeight - 1, cellWidth - 2, 1);
-        if (selected) {
-            rect(x, y + 1, cellWidth, cellHeight - 2);
-        } else {
-            rect(x, y + 1, 1, cellHeight - 2);
-            rect(x + cellWidth - 1, y + 1, 1, cellHeight - 2);
-        }
+        roundedRect(x, y, cellWidth, cellHeight, 4, selected);
         drawIcon(icon, x + (cellWidth - iconSize) / 2, y + (cellHeight - iconSize) / 2, iconSize, selected);
     });
     rect(0, labelDivider, 64, 1);
