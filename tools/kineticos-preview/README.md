@@ -16,7 +16,7 @@ Remotes uses two columns of 24 × 22 controls, with rounded frames and proportio
 
 2FA Key uses the stock USB U2F application. Press OK once the host asks to register or sign in. It supports services that accept U2F as a second factor. The emulator uses test keys, so its registration signature cannot validate against the real device's attestation certificate. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
 
-The two-eye ball appears on the lock screen and saver. The native KineticOS heading uses a 58 × 11 one-bit Doto bitmap. Stock UI fonts are used for controls and device results. [Doto source](https://github.com/oliverlalan/Doto/tree/1c587f2eed62cb257055540ac2a15f356070414f) · [Pixelarticons source](https://github.com/halfmage/pixelarticons/commit/c9ecc2da61afde85dbe539025e3d931c6152ad75)
+The two-eye ball appears on the lock screen and saver. The browser preview uses a 56 × 9 one-bit Space Mono Regular wordmark. Stock UI fonts are used for controls and device results. [Space Mono source](https://github.com/googlefonts/spacemono/tree/71910ede2acf921f040f460d9073867d0bbd73ff) · [Pixelarticons source](https://github.com/halfmage/pixelarticons/commit/c9ecc2da61afde85dbe539025e3d931c6152ad75)
 
 ## Native firmware emulator
 

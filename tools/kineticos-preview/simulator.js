@@ -32,7 +32,7 @@ function loadImage(src) {
     return image;
 }
 
-const wordmark = loadImage("assets/doto/kineticos.png");
+const wordmark = loadImage("assets/space-mono/kineticos.png");
 const iconNames = new Set(["card", "check", ...KineticOS.remotes.flatMap(
     ({ commands }) => commands.map(({ icon }) => icon),
 )]);
@@ -112,7 +112,7 @@ function render(ctx, state, now) {
             rect(53, 6, 5, 2);
             rect(0, 14, 64, 1);
         } else {
-            if (wordmark.naturalWidth) ctx.drawImage(wordmark, 3, 9);
+            if (wordmark.naturalWidth) ctx.drawImage(wordmark, 4, 10);
             rect(4, 23, 56, 1);
         }
     }
