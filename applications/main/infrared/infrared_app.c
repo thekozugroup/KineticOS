@@ -585,6 +585,11 @@ int32_t infrared_app(void* p) {
     InfraredApp* infrared = infrared_alloc();
 
     infrared_load_settings(infrared);
+    if(p && strcmp(p, "sonic-remotes") == 0) {
+        infrared_quick_remote_run(infrared);
+        furi_record_close(RECORD_STORAGE);
+        goto cleanup;
+    }
     infrared_make_app_folder(infrared);
 
     bool is_remote_loaded = false;
@@ -635,6 +640,7 @@ int32_t infrared_app(void* p) {
 
     view_dispatcher_run(infrared->view_dispatcher);
 
+cleanup:
     infrared_set_tx_pin(infrared, FuriHalInfraredTxPinInternal);
     infrared_enable_otg(infrared, false);
     infrared_free(infrared);

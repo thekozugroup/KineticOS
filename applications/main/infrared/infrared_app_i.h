@@ -148,7 +148,10 @@ typedef enum {
     InfraredViewDebugView,
     InfraredViewMove,
     InfraredViewLoading,
+    InfraredViewQuickRemote,
 } InfraredView;
+
+void infrared_quick_remote_run(InfraredApp* infrared);
 
 /**
  * @brief Enumeration of all notification message types.
