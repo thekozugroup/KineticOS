@@ -29,6 +29,7 @@ typedef enum {
 typedef struct {
     bool pin_locked;
     DesktopViewLockedState view_state;
+    uint16_t clock_stamp;
 } DesktopViewLockedModel;
 
 void desktop_view_locked_set_callback(
@@ -68,13 +69,18 @@ bool desktop_view_locked_update(DesktopViewLocked* locked_view) {
     return timed_out;
 }
 
+void desktop_view_locked_update_clock(DesktopViewLocked* locked_view) {
+    DesktopViewLockedModel* model = view_get_model(locked_view->view);
+    const bool update = model->view_state != DesktopViewLockedStateUnlocked &&
+                        desktop_main_clock_tick(&model->clock_stamp);
+    view_commit_model(locked_view->view, update);
+}
+
 static void desktop_view_locked_draw(Canvas* canvas, void* model) {
     const DesktopViewLockedModel* locked = model;
-    const char* hint = NULL;
-    if(locked->view_state != DesktopViewLockedStateLocking) {
-        hint = locked->pin_locked ? "Press a key" : "Back x3";
-    }
-    desktop_main_draw_saver(canvas, "Locked", hint);
+    // The unlock hint appears only briefly after a key press
+    const bool show_hint = locked->view_state == DesktopViewLockedStateLockedHintShown;
+    desktop_main_draw_saver(canvas, show_hint ? "Back x3" : NULL);
 }
 
 View* desktop_view_locked_get_view(DesktopViewLocked* locked_view) {

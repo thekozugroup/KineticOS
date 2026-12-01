@@ -5,7 +5,8 @@
 #include "desktop_settings_scene.h"
 
 typedef enum {
-    DesktopSettingsPinSetup = 0,
+    DesktopSettingsLockScreen = 0,
+    DesktopSettingsPinSetup,
     DesktopSettingsAutoLockDelay,
     DesktopSettingsClockDisplay,
     DesktopSettingsFavoriteApps,
@@ -45,6 +46,14 @@ static void desktop_settings_scene_start_clock_enable_changed(VariableItem* item
     app->settings.display_clock = index;
 }
 
+static void desktop_settings_scene_start_lock_screen_changed(VariableItem* item) {
+    DesktopSettingsApp* app = variable_item_get_context(item);
+    uint8_t index = variable_item_get_current_value_index(item);
+
+    variable_item_set_current_value_text(item, clock_enable_text[index]);
+    app->settings.lock_screen_enabled = index;
+}
+
 static void desktop_settings_scene_start_auto_lock_delay_changed(VariableItem* item) {
     DesktopSettingsApp* app = variable_item_get_context(item);
     uint8_t index = variable_item_get_current_value_index(item);
@@ -59,6 +68,17 @@ void desktop_settings_scene_start_on_enter(void* context) {
 
     VariableItem* item;
     uint8_t value_index;
+
+    item = variable_item_list_add(
+        variable_item_list,
+        "Lock Screen",
+        CLOCK_ENABLE_COUNT,
+        desktop_settings_scene_start_lock_screen_changed,
+        app);
+
+    value_index = app->settings.lock_screen_enabled ? 1 : 0;
+    variable_item_set_current_value_index(item, value_index);
+    variable_item_set_current_value_text(item, clock_enable_text[value_index]);
 
     variable_item_list_add(variable_item_list, "PIN Setup", 1, NULL, NULL);
 

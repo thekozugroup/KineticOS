@@ -105,7 +105,9 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
     Desktop* desktop = (Desktop*)context;
     bool consumed = false;
 
-    if(event.type == SceneManagerEventTypeCustom) {
+    if(event.type == SceneManagerEventTypeTick) {
+        desktop_main_update_clock(desktop->main_view);
+    } else if(event.type == SceneManagerEventTypeCustom) {
         switch(event.event) {
         case DesktopMainEventReadNfc:
             loader_start_detached_with_gui_error(desktop->loader, "NFC", "kinetic-read");

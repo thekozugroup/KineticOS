@@ -197,7 +197,7 @@ static void desktop_stop_auto_lock_timer(Desktop* desktop) {
 }
 
 static void desktop_auto_lock_arm(Desktop* desktop) {
-    if(!desktop->settings.auto_lock_delay_ms) {
+    if(!desktop->settings.auto_lock_delay_ms || !desktop->settings.lock_screen_enabled) {
         desktop_auto_lock_inhibit(desktop);
         return;
     }
@@ -236,6 +236,7 @@ static void desktop_apply_settings(Desktop* desktop) {
 
     view_port_enabled_set(desktop->dummy_mode_icon_viewport, desktop->settings.dummy_mode);
     desktop_main_set_dummy_mode_state(desktop->main_view, desktop->settings.dummy_mode);
+    desktop_main_set_lock_screen_state(desktop->main_view, desktop->settings.lock_screen_enabled);
     animation_manager_set_dummy_mode_state(
         desktop->animation_manager, desktop->settings.dummy_mode);
 
@@ -378,6 +379,9 @@ static Desktop* desktop_alloc(void) {
 
     desktop->app_running = loader_is_locked(desktop->loader);
 
+    // Keep the lock screen until settings say otherwise, so a missing SD card never skips the PIN
+    desktop->settings.lock_screen_enabled = true;
+
     furi_record_create(RECORD_DESKTOP, desktop);
 
     return desktop;
@@ -389,6 +393,10 @@ static Desktop* desktop_alloc(void) {
 
 void desktop_lock(Desktop* desktop) {
     furi_assert(!desktop->locked);
+
+    if(!desktop->settings.lock_screen_enabled) {
+        return;
+    }
 
     furi_hal_rtc_set_flag(FuriHalRtcFlagLock);
 
@@ -525,7 +533,7 @@ int32_t desktop_srv(void* p) {
     scene_manager_set_scene_state(desktop->scene_manager, DesktopSceneMain, DesktopViewIdLauncher);
     scene_manager_next_scene(desktop->scene_manager, DesktopSceneMain);
 
-    if(desktop_pin_code_is_set()) {
+    if(desktop->settings.lock_screen_enabled && desktop_pin_code_is_set()) {
         desktop_lock(desktop);
     } else {
         CliVcp* cli_vcp = furi_record_open(RECORD_CLI_VCP);

@@ -45,6 +45,10 @@ bool desktop_scene_lock_menu_on_event(void* context, SceneManagerEvent event) {
         case DesktopLockMenuEventLock:
             scene_manager_set_scene_state(desktop->scene_manager, DesktopSceneLockMenu, 0);
             desktop_lock(desktop);
+            if(!desktop->locked) {
+                scene_manager_search_and_switch_to_previous_scene(
+                    desktop->scene_manager, DesktopSceneMain);
+            }
             consumed = true;
             break;
         case DesktopLockMenuEventDummyModeOn:

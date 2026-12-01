@@ -13,6 +13,7 @@ void desktop_view_locked_set_callback(
     DesktopViewLockedCallback callback,
     void* context);
 bool desktop_view_locked_update(DesktopViewLocked* locked_view);
+void desktop_view_locked_update_clock(DesktopViewLocked* locked_view);
 View* desktop_view_locked_get_view(DesktopViewLocked* locked_view);
 DesktopViewLocked* desktop_view_locked_alloc(void);
 void desktop_view_locked_free(DesktopViewLocked* locked_view);

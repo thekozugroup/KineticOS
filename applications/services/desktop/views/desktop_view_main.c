@@ -1,5 +1,7 @@
 #include <furi.h>
+#include <furi_hal_rtc.h>
 #include <assets_icons.h>
+#include <locale/locale.h>
 
 #include "desktop_view_main.h"
 
@@ -10,6 +12,7 @@ struct DesktopMainView {
     void* context;
     FuriTimer* poweroff_timer;
     bool dummy_mode;
+    bool lock_screen_enabled;
 };
 
 #define DESKTOP_MAIN_VIEW_POWEROFF_TIMEOUT 5000
@@ -24,6 +27,7 @@ typedef struct {
     size_t selected;
     size_t advanced_selected;
     DesktopLauncherPage page;
+    uint16_t clock_stamp;
 } DesktopLauncherModel;
 
 typedef struct {
@@ -72,28 +76,50 @@ static void desktop_main_exit(void* context) {
 
 static void desktop_main_draw_heading(Canvas* canvas) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_icon(canvas, 4, 10, &I_KineticOS_space_mono_56x9);
-    canvas_draw_line(canvas, 4, 23, 59, 23);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Kinetic");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
 }
 
-void desktop_main_draw_saver(Canvas* canvas, const char* title, const char* hint) {
-    desktop_main_draw_heading(canvas);
-    canvas_draw_disc(canvas, 32, 60, 16);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_disc(canvas, 26, 57, 2);
-    canvas_draw_disc(canvas, 38, 57, 2);
+bool desktop_main_clock_tick(uint16_t* clock_stamp) {
+    DateTime datetime;
+    furi_hal_rtc_get_datetime(&datetime);
+    const uint16_t stamp = datetime.hour * 60 + datetime.minute;
+    const bool changed = *clock_stamp != stamp;
+    *clock_stamp = stamp;
+    return changed;
+}
+
+void desktop_main_draw_saver(Canvas* canvas, const char* hint) {
+    DateTime datetime;
+    furi_hal_rtc_get_datetime(&datetime);
+
+    char time[8];
+    if(locale_get_time_format() == LocaleTimeFormat12h) {
+        uint8_t hour = datetime.hour % 12;
+        snprintf(time, sizeof(time), "%u:%02u", hour ? hour : 12, datetime.minute);
+    } else {
+        snprintf(time, sizeof(time), "%02u:%02u", datetime.hour, datetime.minute);
+    }
+
+    // Time lockup centered; small Kinetic label sits under it, left aligned
     canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontBigNumbers);
+    canvas_draw_str_aligned(canvas, 32, 48, AlignCenter, AlignTop, time);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 32, 88, AlignCenter, AlignTop, title);
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, 32, 119, AlignCenter, AlignBottom, hint);
+    canvas_draw_str_aligned(canvas, 4, 78, AlignLeft, AlignTop, "Kinetic");
+
+    if(hint) {
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 32, 119, AlignCenter, AlignBottom, hint);
+    }
 }
 
 static void desktop_main_advanced_draw(Canvas* canvas, size_t selected) {
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 32, 12, AlignCenter, AlignBottom, "Advanced");
-    canvas_draw_line(canvas, 4, 16, 59, 16);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Advanced");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
 
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < COUNT_OF(advanced_items); i++) {
@@ -123,9 +149,7 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     }
 
     if(model->page == DesktopLauncherPageSaver) {
-        desktop_main_draw_saver(canvas, NULL, NULL);
-        canvas_draw_str_aligned(canvas, 32, 107, AlignCenter, AlignBottom, "Hold Up  Lock");
-        canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
+        desktop_main_draw_saver(canvas, NULL);
         return;
     }
 
@@ -138,12 +162,11 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
             canvas_draw_rbox(canvas, 3, y, 58, 15, 4);
             canvas_set_color(canvas, ColorWhite);
         }
-        canvas_draw_str_aligned(
-            canvas, 8, y + 7, AlignLeft, AlignCenter, launcher_items[i].label);
+        canvas_draw_str_aligned(canvas, 8, y + 7, AlignLeft, AlignCenter, launcher_items[i].label);
     }
 
-    const bool advanced =
-        launcher_items[model->selected].event == DesktopMainEventOpenLegacyDesktop;
+    const bool advanced = launcher_items[model->selected].event ==
+                          DesktopMainEventOpenLegacyDesktop;
     canvas_set_color(canvas, ColorBlack);
     if(advanced) {
         canvas_set_font(canvas, FontSecondary);
@@ -157,7 +180,9 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
     DesktopMainView* main_view = context;
     desktop_main_poweroff_input(main_view, event);
     if(event->key == InputKeyUp && event->type == InputTypeLong) {
-        main_view->callback(DesktopMainEventOpenLockMenu, main_view->context);
+        if(main_view->lock_screen_enabled) {
+            main_view->callback(DesktopMainEventOpenLockMenu, main_view->context);
+        }
         return true;
     }
     const bool short_press = event->type == InputTypeShort;
@@ -179,8 +204,14 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
             update = true;
         }
     } else if(short_press && event->key == InputKeyBack) {
-        model->page = advanced ? DesktopLauncherPageHome : DesktopLauncherPageSaver;
-        update = true;
+        if(advanced) {
+            model->page = DesktopLauncherPageHome;
+            update = true;
+        } else if(main_view->lock_screen_enabled) {
+            model->page = DesktopLauncherPageSaver;
+            desktop_main_clock_tick(&model->clock_stamp);
+            update = true;
+        }
     } else if(event->key == InputKeyDown || (short_press && event->key == InputKeyUp)) {
         const size_t step = event->key == InputKeyUp ? count - 1 : 1;
         *selected = (*selected + step) % count;
@@ -232,6 +263,27 @@ void desktop_main_reset_launcher(DesktopMainView* main_view) {
 void desktop_main_set_dummy_mode_state(DesktopMainView* main_view, bool dummy_mode) {
     furi_assert(main_view);
     main_view->dummy_mode = dummy_mode;
+}
+
+void desktop_main_set_lock_screen_state(DesktopMainView* main_view, bool enabled) {
+    furi_assert(main_view);
+    main_view->lock_screen_enabled = enabled;
+    if(!enabled) {
+        DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
+        const bool update = model->page == DesktopLauncherPageSaver;
+        if(update) {
+            model->page = DesktopLauncherPageHome;
+        }
+        view_commit_model(main_view->launcher_view, update);
+    }
+}
+
+void desktop_main_update_clock(DesktopMainView* main_view) {
+    furi_assert(main_view);
+    DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
+    const bool update = model->page == DesktopLauncherPageSaver &&
+                        desktop_main_clock_tick(&model->clock_stamp);
+    view_commit_model(main_view->launcher_view, update);
 }
 
 static bool desktop_main_input_callback(InputEvent* event, void* context) {
@@ -288,6 +340,7 @@ static bool desktop_main_input_callback(InputEvent* event, void* context) {
 
 DesktopMainView* desktop_main_alloc(void) {
     DesktopMainView* main_view = malloc(sizeof(DesktopMainView));
+    main_view->lock_screen_enabled = true;
 
     main_view->view = view_alloc();
     view_set_context(main_view->view, main_view);
