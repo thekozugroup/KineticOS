@@ -1,4 +1,5 @@
 #include <furi.h>
+#include <assets_icons.h>
 
 #include "desktop_view_main.h"
 
@@ -50,23 +51,18 @@ static void desktop_main_exit(void* context) {
 
 static void desktop_main_draw_heading(Canvas* canvas) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 32, 9, AlignCenter, AlignTop, "SonicFlipper");
+    canvas_draw_icon(canvas, 3, 9, &I_KineticOS_doto_58x11);
     canvas_draw_line(canvas, 4, 23, 59, 23);
 }
 
 void desktop_main_draw_saver(Canvas* canvas, const char* title, const char* hint) {
     desktop_main_draw_heading(canvas);
-    canvas_draw_rbox(canvas, 15, 48, 34, 24, 5);
-    canvas_draw_line(canvas, 31, 48, 27, 42);
-    canvas_draw_disc(canvas, 26, 41, 2);
-    canvas_draw_box(canvas, 21, 72, 5, 3);
-    canvas_draw_box(canvas, 38, 72, 5, 3);
+    canvas_draw_disc(canvas, 32, 60, 16);
     canvas_set_color(canvas, ColorWhite);
-    canvas_draw_disc(canvas, 24, 57, 2);
-    canvas_draw_disc(canvas, 39, 57, 2);
-    canvas_draw_line(canvas, 28, 65, 35, 65);
+    canvas_draw_disc(canvas, 26, 57, 2);
+    canvas_draw_disc(canvas, 38, 57, 2);
     canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, 32, 88, AlignCenter, AlignTop, title);
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str_aligned(canvas, 32, 119, AlignCenter, AlignBottom, hint);
@@ -81,6 +77,7 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     }
 
     desktop_main_draw_heading(canvas);
+    canvas_set_font(canvas, FontPrimary);
     for(size_t i = 0; i < COUNT_OF(launcher_items); i++) {
         const int32_t y = 28 + (int32_t)i * 18;
         canvas_set_color(canvas, ColorBlack);
