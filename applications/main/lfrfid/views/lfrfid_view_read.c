@@ -24,7 +24,7 @@ static void lfrfid_view_read_draw_callback(Canvas* canvas, void* _model) {
         canvas_set_font(canvas, FontSecondary);
         canvas_draw_str_aligned(canvas, 32, 68, AlignCenter, AlignTop, "Hold a tag to");
         canvas_draw_str_aligned(canvas, 32, 79, AlignCenter, AlignTop, "Flipper's back");
-        canvas_draw_str_aligned(canvas, 32, 107, AlignCenter, AlignTop, "Back cancels");
+        canvas_draw_icon(canvas, 49, 116, &I_KineticActionCancel_12x12);
         return;
     }
 

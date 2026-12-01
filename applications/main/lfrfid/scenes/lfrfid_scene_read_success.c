@@ -2,18 +2,27 @@
 
 #define LFRFID_SCENE_READ_SUCCESS_MAX_HEX_WIDTH (7UL)
 
+static bool lfrfid_scene_read_success_input_callback(InputEvent* event, void* context) {
+    if(event->key != InputKeyOk) return false;
+
+    lfrfid_widget_callback(GuiButtonTypeCenter, event->type, context);
+    return true;
+}
+
 void lfrfid_scene_read_success_on_enter(void* context) {
     LfRfid* app = context;
     Widget* widget = app->widget;
     const char* protocol = protocol_dict_get_name(app->dict, app->protocol_id);
 
     if(app->kinetic_read) {
+        View* view = widget_get_view(widget);
+        view_set_context(view, app);
+        view_set_input_callback(view, lfrfid_scene_read_success_input_callback);
         widget_add_string_element(widget, 32, 12, AlignCenter, AlignTop, FontPrimary, "Tag found");
         widget_add_icon_element(widget, 20, 33, &I_KineticTagCheck_24x24);
-        widget_add_text_box_element(widget, 2, 60, 60, 32, AlignCenter, AlignTop, protocol, true);
-        widget_add_string_element(
-            widget, 32, 98, AlignCenter, AlignTop, FontSecondary, "Back to exit");
-        widget_add_button_element(widget, GuiButtonTypeCenter, "Retry", lfrfid_widget_callback, app);
+        widget_add_text_box_element(widget, 2, 60, 60, 32, AlignCenter, AlignTop, protocol, false);
+        widget_add_icon_element(widget, 26, 116, &I_KineticActionRetry_12x12);
+        widget_add_icon_element(widget, 49, 116, &I_KineticActionBack_12x12);
         notification_message_block(app->notifications, &sequence_set_green_255);
         view_dispatcher_switch_to_view(app->view_dispatcher, LfRfidViewWidget);
         return;

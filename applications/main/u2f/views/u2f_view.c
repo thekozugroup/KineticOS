@@ -71,13 +71,12 @@ static void u2f_view_draw_security_key(Canvas* canvas, void* _model) {
         canvas, center, line2 ? 54 : 60, AlignCenter, AlignTop, messages[message].line1);
     canvas_draw_str_aligned(canvas, center, 67, AlignCenter, AlignTop, line2);
 
-    canvas_set_font(canvas, FontSecondary);
-    if(message == U2fMsgRegister || message == U2fMsgAuth) {
-        elements_button_center(canvas, "OK");
-    } else {
-        canvas_draw_str_aligned(
-            canvas, center, canvas_height(canvas) - 4, AlignCenter, AlignBottom, "Back");
+    const bool prompt = message == U2fMsgRegister || message == U2fMsgAuth;
+    if(prompt) {
+        canvas_draw_icon(canvas, 26, 116, &I_KineticActionConfirm_12x12);
     }
+    canvas_draw_icon(
+        canvas, 49, 116, prompt ? &I_KineticActionCancel_12x12 : &I_KineticActionBack_12x12);
 }
 
 static bool u2f_view_input_callback(InputEvent* event, void* context) {
