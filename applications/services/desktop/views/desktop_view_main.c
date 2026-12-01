@@ -26,6 +26,7 @@ static const struct {
     {"Read NFC", DesktopMainEventReadNfc},
     {"Read RFID", DesktopMainEventReadRfid},
     {"Remotes", DesktopMainEventOpenRemotes},
+    {"2FA Key", DesktopMainEventOpenSecurityKey},
     {"Advanced", DesktopMainEventOpenMenu},
 };
 
@@ -79,23 +80,23 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     desktop_main_draw_heading(canvas);
     canvas_set_font(canvas, FontPrimary);
     for(size_t i = 0; i < COUNT_OF(launcher_items); i++) {
-        const int32_t y = 28 + (int32_t)i * 18;
+        const int32_t y = 26 + (int32_t)i * 16;
         canvas_set_color(canvas, ColorBlack);
         if(i == model->selected) {
-            canvas_draw_rbox(canvas, 4, y, 56, 17, 3);
+            canvas_draw_rbox(canvas, 3, y, 58, 15, 3);
             canvas_set_color(canvas, ColorWhite);
         }
         canvas_draw_str_aligned(
-            canvas, 32, y + 8, AlignCenter, AlignCenter, launcher_items[i].label);
+            canvas, 8, y + 7, AlignLeft, AlignCenter, launcher_items[i].label);
     }
 
     const bool advanced = launcher_items[model->selected].event == DesktopMainEventOpenMenu;
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str_aligned(
-        canvas, 32, 110, AlignCenter, AlignBottom, advanced ? "OK  Menu" : "Hold Up  Lock");
+        canvas, 32, 114, AlignCenter, AlignBottom, advanced ? "OK  Menu" : "OK  Open");
     canvas_draw_str_aligned(
-        canvas, 32, 122, AlignCenter, AlignBottom, advanced ? "Hold OK  Stock" : "Back  Idle");
+        canvas, 32, 125, AlignCenter, AlignBottom, advanced ? "Hold OK  Stock" : "Back  Saver");
 }
 
 static bool desktop_main_launcher_input(InputEvent* event, void* context) {

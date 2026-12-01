@@ -119,6 +119,10 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
             loader_start_detached_with_gui_error(desktop->loader, "Infrared", "kinetic-remotes");
             consumed = true;
             break;
+        case DesktopMainEventOpenSecurityKey:
+            loader_start_detached_with_gui_error(desktop->loader, "U2F", "kinetic-key");
+            consumed = true;
+            break;
         case DesktopMainEventOpenMenu:
             loader_show_menu(desktop->loader);
             consumed = true;

@@ -14,6 +14,7 @@ typedef enum {
     DesktopMainEventReadNfc,
     DesktopMainEventReadRfid,
     DesktopMainEventOpenRemotes,
+    DesktopMainEventOpenSecurityKey,
     DesktopMainEventOpenLegacyDesktop,
     DesktopMainEventOpenLauncher,
 
