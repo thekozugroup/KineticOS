@@ -1,7 +1,5 @@
 #include "../infrared_app_i.h"
 
-#include <gui/elements.h>
-
 static const struct {
     const char* label;
     InfraredScene scene;
@@ -31,7 +29,7 @@ static void infrared_kinetic_remotes_draw(Canvas* canvas, void* model) {
     for(size_t i = 0; i < COUNT_OF(destinations); ++i) {
         const int32_t y = 19 + i * 16;
         if(i == selected) {
-            elements_slightly_rounded_box(canvas, 3, y, 58, 14);
+            canvas_draw_rbox(canvas, 3, y, 58, 14, 4);
             canvas_set_color(canvas, ColorWhite);
             canvas_draw_icon(canvas, 54, y + 4, &I_ButtonRightSmall_3x5);
         }

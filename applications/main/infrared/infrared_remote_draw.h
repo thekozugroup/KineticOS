@@ -1,10 +1,11 @@
 #pragma once
 
-#include <gui/elements.h>
+#include <gui/canvas.h>
 
 enum {
     InfraredRemoteCellWidth = 24,
     InfraredRemoteCellHeight = 22,
+    InfraredRemoteCellRadius = 4,
 };
 
 static inline void infrared_remote_draw_button(
@@ -15,12 +16,12 @@ static inline void infrared_remote_draw_button(
     bool selected) {
     const int32_t x = center_x - InfraredRemoteCellWidth / 2;
     if(selected) {
-        elements_slightly_rounded_box(
-            canvas, x, y, InfraredRemoteCellWidth, InfraredRemoteCellHeight);
+        canvas_draw_rbox(
+            canvas, x, y, InfraredRemoteCellWidth, InfraredRemoteCellHeight, InfraredRemoteCellRadius);
         canvas_set_color(canvas, ColorWhite);
     } else {
-        elements_slightly_rounded_frame(
-            canvas, x, y, InfraredRemoteCellWidth, InfraredRemoteCellHeight);
+        canvas_draw_rframe(
+            canvas, x, y, InfraredRemoteCellWidth, InfraredRemoteCellHeight, InfraredRemoteCellRadius);
     }
     canvas_draw_icon(
         canvas,

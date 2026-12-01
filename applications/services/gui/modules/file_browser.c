@@ -555,8 +555,8 @@ static void browser_draw_list(Canvas* canvas, FileBrowserModel* model) {
         if(model->item_idx == idx) {
             if(portrait) {
                 canvas_set_color(canvas, ColorBlack);
-                elements_slightly_rounded_box(
-                    canvas, 3, row_y, width - (show_scrollbar ? 8 : 6), row_height);
+                canvas_draw_rbox(
+                    canvas, 3, row_y, width - (show_scrollbar ? 8 : 6), row_height, 4);
                 canvas_set_color(canvas, ColorWhite);
             } else {
                 browser_draw_frame(canvas, i, show_scrollbar);
