@@ -11,6 +11,11 @@ typedef enum {
     DesktopMainEventOpenMenu,
     DesktopMainEventOpenDebug,
     DesktopMainEventOpenPowerOff,
+    DesktopMainEventReadNfc,
+    DesktopMainEventReadRfid,
+    DesktopMainEventOpenRemotes,
+    DesktopMainEventOpenLegacyDesktop,
+    DesktopMainEventOpenLauncher,
 
     DesktopDummyEventOpenLeft,
     DesktopDummyEventOpenDown,
@@ -19,7 +24,6 @@ typedef enum {
     DesktopLockedEventUnlocked,
     DesktopLockedEventUpdate,
     DesktopLockedEventShowPinInput,
-    DesktopLockedEventDoorsClosed,
 
     DesktopPinInputEventResetWrongPinLabel,
     DesktopPinInputEventUnlocked,

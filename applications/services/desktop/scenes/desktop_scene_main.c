@@ -96,7 +96,9 @@ void desktop_scene_main_on_enter(void* context) {
 
     desktop_main_set_callback(main_view, desktop_scene_main_callback, desktop);
 
-    view_dispatcher_switch_to_view(desktop->view_dispatcher, DesktopViewIdMain);
+    view_dispatcher_switch_to_view(
+        desktop->view_dispatcher,
+        scene_manager_get_scene_state(desktop->scene_manager, DesktopSceneMain));
 }
 
 bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
@@ -105,10 +107,29 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
 
     if(event.type == SceneManagerEventTypeCustom) {
         switch(event.event) {
-        case DesktopMainEventOpenMenu: {
-            Loader* loader = furi_record_open(RECORD_LOADER);
-            loader_show_menu(loader);
-            furi_record_close(RECORD_LOADER);
+        case DesktopMainEventReadNfc:
+            loader_start_detached_with_gui_error(desktop->loader, "NFC", "sonic-read");
+            consumed = true;
+            break;
+        case DesktopMainEventReadRfid:
+            loader_start_detached_with_gui_error(desktop->loader, "125 kHz RFID", "sonic-read");
+            consumed = true;
+            break;
+        case DesktopMainEventOpenRemotes:
+            loader_start_detached_with_gui_error(desktop->loader, "Infrared", "sonic-remotes");
+            consumed = true;
+            break;
+        case DesktopMainEventOpenMenu:
+            loader_show_menu(desktop->loader);
+            consumed = true;
+            break;
+        case DesktopMainEventOpenLegacyDesktop:
+        case DesktopMainEventOpenLauncher: {
+            const DesktopViewId view_id = event.event == DesktopMainEventOpenLegacyDesktop ?
+                                              DesktopViewIdMain :
+                                              DesktopViewIdLauncher;
+            scene_manager_set_scene_state(desktop->scene_manager, DesktopSceneMain, view_id);
+            view_dispatcher_switch_to_view(desktop->view_dispatcher, view_id);
             consumed = true;
         } break;
 
@@ -193,11 +214,6 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
         case DesktopDummyEventOpenOk:
             desktop_scene_main_open_app_or_profile(
                 desktop, &desktop->settings.dummy_apps[DummyAppOk]);
-            break;
-
-        case DesktopLockedEventUpdate:
-            desktop_view_locked_update(desktop->locked_view);
-            consumed = true;
             break;
 
         default:

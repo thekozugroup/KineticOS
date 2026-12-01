@@ -1,23 +1,10 @@
 #include <furi.h>
 
-#include <gui/elements.h>
-#include <gui/icon.h>
-#include <gui/view.h>
-
-#include <assets_icons.h>
-
-#include "../desktop_i.h"
 #include "desktop_view_locked.h"
+#include "desktop_view_main.h"
 
-#define DOOR_MOVING_INTERVAL_MS  (1000 / 16)
-#define LOCKED_HINT_TIMEOUT_MS   (1000)
-#define UNLOCKED_HINT_TIMEOUT_MS (2000)
-
-#define DOOR_OFFSET_START (-55)
-#define DOOR_OFFSET_END   (0)
-
-#define DOOR_L_FINAL_POS (0)
-#define DOOR_R_FINAL_POS (60)
+#define LOCK_DELAY_MS          744 // Match the stock lock animation delay.
+#define LOCKED_HINT_TIMEOUT_MS 1000
 
 #define UNLOCK_CNT         (3)
 #define UNLOCK_RST_TIMEOUT (600)
@@ -35,14 +22,12 @@ struct DesktopViewLocked {
 typedef enum {
     DesktopViewLockedStateUnlocked,
     DesktopViewLockedStateLocked,
-    DesktopViewLockedStateDoorsClosing,
+    DesktopViewLockedStateLocking,
     DesktopViewLockedStateLockedHintShown,
-    DesktopViewLockedStateUnlockedHintShown
 } DesktopViewLockedState;
 
 typedef struct {
     bool pin_locked;
-    int8_t door_offset;
     DesktopViewLockedState view_state;
 } DesktopViewLockedModel;
 
@@ -61,25 +46,6 @@ static void locked_view_timer_callback(void* context) {
     locked_view->callback(DesktopLockedEventUpdate, locked_view->context);
 }
 
-static void desktop_view_locked_doors_draw(Canvas* canvas, DesktopViewLockedModel* model) {
-    int32_t offset = model->door_offset;
-    int32_t door_left_x = DOOR_L_FINAL_POS + offset;
-    int32_t door_right_x = DOOR_R_FINAL_POS - offset;
-    size_t height = icon_get_height(&I_DoorLeft_70x55);
-    canvas_draw_icon(canvas, door_left_x, canvas_height(canvas) - height, &I_DoorLeft_70x55);
-    canvas_draw_icon(canvas, door_right_x, canvas_height(canvas) - height, &I_DoorRight_70x55);
-}
-
-static bool desktop_view_locked_doors_move(DesktopViewLockedModel* model) {
-    bool stop = false;
-    if(model->door_offset < DOOR_OFFSET_END) {
-        model->door_offset = CLAMP(model->door_offset + 5, DOOR_OFFSET_END, DOOR_OFFSET_START);
-        stop = true;
-    }
-
-    return stop;
-}
-
 static void desktop_view_locked_update_hint_icon_timeout(DesktopViewLocked* locked_view) {
     DesktopViewLockedModel* model = view_get_model(locked_view->view);
     const bool change_state = (model->view_state == DesktopViewLockedStateLocked) &&
@@ -88,52 +54,27 @@ static void desktop_view_locked_update_hint_icon_timeout(DesktopViewLocked* lock
         model->view_state = DesktopViewLockedStateLockedHintShown;
     }
     view_commit_model(locked_view->view, change_state);
-    furi_timer_start(locked_view->timer, LOCKED_HINT_TIMEOUT_MS);
+    furi_timer_start(locked_view->timer, furi_ms_to_ticks(LOCKED_HINT_TIMEOUT_MS));
 }
 
-void desktop_view_locked_update(DesktopViewLocked* locked_view) {
+bool desktop_view_locked_update(DesktopViewLocked* locked_view) {
     DesktopViewLockedModel* model = view_get_model(locked_view->view);
-    DesktopViewLockedState view_state = model->view_state;
-
-    if(view_state == DesktopViewLockedStateDoorsClosing &&
-       !desktop_view_locked_doors_move(model)) {
-        locked_view->callback(DesktopLockedEventDoorsClosed, locked_view->context);
+    const bool timed_out = model->view_state == DesktopViewLockedStateLocking ||
+                           model->view_state == DesktopViewLockedStateLockedHintShown;
+    if(timed_out) {
         model->view_state = DesktopViewLockedStateLocked;
-    } else if(view_state == DesktopViewLockedStateLockedHintShown) {
-        model->view_state = DesktopViewLockedStateLocked;
-    } else if(view_state == DesktopViewLockedStateUnlockedHintShown) {
-        model->view_state = DesktopViewLockedStateUnlocked;
     }
-
-    view_commit_model(locked_view->view, true);
-
-    if(view_state != DesktopViewLockedStateDoorsClosing) {
-        furi_timer_stop(locked_view->timer);
-    }
+    view_commit_model(locked_view->view, timed_out);
+    return timed_out;
 }
 
 static void desktop_view_locked_draw(Canvas* canvas, void* model) {
-    DesktopViewLockedModel* m = model;
-    DesktopViewLockedState view_state = m->view_state;
-    canvas_set_color(canvas, ColorBlack);
-
-    if(view_state == DesktopViewLockedStateDoorsClosing) {
-        desktop_view_locked_doors_draw(canvas, m);
-        canvas_set_font(canvas, FontPrimary);
-        elements_multiline_text_framed(canvas, 42, 30 + STATUS_BAR_Y_SHIFT, "Locked");
-    } else if(view_state == DesktopViewLockedStateLockedHintShown) {
-        canvas_set_font(canvas, FontSecondary);
-        elements_bold_rounded_frame(canvas, 14, 2 + STATUS_BAR_Y_SHIFT, 99, 48);
-        elements_multiline_text(canvas, 65, 20 + STATUS_BAR_Y_SHIFT, "To unlock\npress:");
-        canvas_draw_icon(canvas, 65, 36 + STATUS_BAR_Y_SHIFT, &I_Pin_back_arrow_10x8);
-        canvas_draw_icon(canvas, 80, 36 + STATUS_BAR_Y_SHIFT, &I_Pin_back_arrow_10x8);
-        canvas_draw_icon(canvas, 95, 36 + STATUS_BAR_Y_SHIFT, &I_Pin_back_arrow_10x8);
-        canvas_draw_icon(canvas, 16, 7 + STATUS_BAR_Y_SHIFT, &I_WarningDolphin_45x42);
-        canvas_draw_dot(canvas, 17, 61);
-    } else if(view_state == DesktopViewLockedStateUnlockedHintShown) {
-        canvas_set_font(canvas, FontPrimary);
-        elements_multiline_text_framed(canvas, 42, 30 + STATUS_BAR_Y_SHIFT, "Unlocked");
+    const DesktopViewLockedModel* locked = model;
+    const char* hint = NULL;
+    if(locked->view_state != DesktopViewLockedStateLocking) {
+        hint = locked->pin_locked ? "Press a key" : "Back x3";
     }
+    desktop_main_draw_saver(canvas, "Locked", hint);
 }
 
 View* desktop_view_locked_get_view(DesktopViewLocked* locked_view) {
@@ -145,18 +86,12 @@ static bool desktop_view_locked_input(InputEvent* event, void* context) {
     furi_assert(event);
     furi_assert(context);
 
-    bool is_changed = false;
     const uint32_t press_time = furi_get_tick();
     DesktopViewLocked* locked_view = context;
     DesktopViewLockedModel* model = view_get_model(locked_view->view);
-    if(model->view_state == DesktopViewLockedStateUnlockedHintShown &&
-       event->type == InputTypePress) {
-        model->view_state = DesktopViewLockedStateUnlocked;
-        is_changed = true;
-    }
     const DesktopViewLockedState view_state = model->view_state;
     const bool pin_locked = model->pin_locked;
-    view_commit_model(locked_view->view, is_changed);
+    view_commit_model(locked_view->view, false);
 
     if(view_state == DesktopViewLockedStateUnlocked) {
         return false;
@@ -194,10 +129,11 @@ DesktopViewLocked* desktop_view_locked_alloc(void) {
     DesktopViewLocked* locked_view = malloc(sizeof(DesktopViewLocked));
     locked_view->view = view_alloc();
     locked_view->timer =
-        furi_timer_alloc(locked_view_timer_callback, FuriTimerTypePeriodic, locked_view);
+        furi_timer_alloc(locked_view_timer_callback, FuriTimerTypeOnce, locked_view);
 
     view_allocate_model(locked_view->view, ViewModelTypeLocking, sizeof(DesktopViewLockedModel));
     view_set_context(locked_view->view, locked_view);
+    view_set_orientation(locked_view->view, ViewOrientationVertical);
     view_set_draw_callback(locked_view->view, desktop_view_locked_draw);
     view_set_input_callback(locked_view->view, desktop_view_locked_input);
 
@@ -211,13 +147,12 @@ void desktop_view_locked_free(DesktopViewLocked* locked_view) {
     free(locked_view);
 }
 
-void desktop_view_locked_close_doors(DesktopViewLocked* locked_view) {
+void desktop_view_locked_start_delay(DesktopViewLocked* locked_view) {
     DesktopViewLockedModel* model = view_get_model(locked_view->view);
     furi_assert(model->view_state == DesktopViewLockedStateLocked);
-    model->view_state = DesktopViewLockedStateDoorsClosing;
-    model->door_offset = DOOR_OFFSET_START;
+    model->view_state = DesktopViewLockedStateLocking;
     view_commit_model(locked_view->view, true);
-    furi_timer_start(locked_view->timer, DOOR_MOVING_INTERVAL_MS);
+    furi_timer_start(locked_view->timer, furi_ms_to_ticks(LOCK_DELAY_MS));
 }
 
 void desktop_view_locked_lock(DesktopViewLocked* locked_view, bool pin_locked) {
@@ -229,17 +164,10 @@ void desktop_view_locked_lock(DesktopViewLocked* locked_view, bool pin_locked) {
 }
 
 void desktop_view_locked_unlock(DesktopViewLocked* locked_view) {
+    furi_timer_stop(locked_view->timer);
     locked_view->lock_count = 0;
     DesktopViewLockedModel* model = view_get_model(locked_view->view);
-    model->view_state = DesktopViewLockedStateUnlockedHintShown;
+    model->view_state = DesktopViewLockedStateUnlocked;
     model->pin_locked = false;
-    view_commit_model(locked_view->view, true);
-    furi_timer_start(locked_view->timer, UNLOCKED_HINT_TIMEOUT_MS);
-}
-
-bool desktop_view_locked_is_locked_hint_visible(DesktopViewLocked* locked_view) {
-    DesktopViewLockedModel* model = view_get_model(locked_view->view);
-    const DesktopViewLockedState view_state = model->view_state;
     view_commit_model(locked_view->view, false);
-    return view_state == DesktopViewLockedStateLockedHintShown;
 }

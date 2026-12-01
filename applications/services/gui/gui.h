@@ -14,7 +14,7 @@ extern "C" {
 
 /** Gui layers */
 typedef enum {
-    GuiLayerDesktop, /**< Desktop layer for internal use. Like fullscreen but with status bar */
+    GuiLayerDesktop, /**< Desktop layer for internal use, status bar on landscape views */
 
     GuiLayerWindow, /**< Window layer, status bar is shown */
 

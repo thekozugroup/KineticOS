@@ -134,8 +134,10 @@ static bool desktop_custom_event_callback(void* context, uint32_t event) {
 
     } else if(event == DesktopGlobalAfterAppFinished) {
         animation_manager_load_and_continue_animation(desktop->animation_manager);
-        desktop_auto_lock_arm(desktop);
         desktop->app_running = false;
+        if(!desktop->locked) {
+            desktop_auto_lock_arm(desktop);
+        }
 
     } else if(event == DesktopGlobalAutoLock) {
         if(!desktop->app_running && !desktop->locked) {
@@ -195,19 +197,23 @@ static void desktop_stop_auto_lock_timer(Desktop* desktop) {
 }
 
 static void desktop_auto_lock_arm(Desktop* desktop) {
-    if(desktop->settings.auto_lock_delay_ms) {
+    if(!desktop->settings.auto_lock_delay_ms) {
+        desktop_auto_lock_inhibit(desktop);
+        return;
+    }
+    if(!desktop->input_events_subscription) {
         desktop->input_events_subscription = furi_pubsub_subscribe(
             desktop->input_events_pubsub, desktop_input_event_callback, desktop);
-        desktop_start_auto_lock_timer(desktop);
     }
+    desktop_start_auto_lock_timer(desktop);
 }
 
 static void desktop_auto_lock_inhibit(Desktop* desktop) {
-    desktop_stop_auto_lock_timer(desktop);
     if(desktop->input_events_subscription) {
         furi_pubsub_unsubscribe(desktop->input_events_pubsub, desktop->input_events_subscription);
         desktop->input_events_subscription = NULL;
     }
+    desktop_stop_auto_lock_timer(desktop);
 }
 
 static void desktop_clock_timer_callback(void* context) {
@@ -286,24 +292,18 @@ static Desktop* desktop_alloc(void) {
     View* dolphin_view = animation_manager_get_animation_view(desktop->animation_manager);
     view_stack_add_view(desktop->main_view_stack, desktop_main_get_view(desktop->main_view));
     view_stack_add_view(desktop->main_view_stack, dolphin_view);
-    view_stack_add_view(
-        desktop->main_view_stack, desktop_view_locked_get_view(desktop->locked_view));
-
-    /* locked view (as animation view) attends in 2 scenes: main & locked,
-     * because it has to draw "Unlocked" label on main scene */
-    desktop->locked_view_stack = view_stack_alloc();
-    view_stack_add_view(desktop->locked_view_stack, dolphin_view);
-    view_stack_add_view(
-        desktop->locked_view_stack, desktop_view_locked_get_view(desktop->locked_view));
-
     view_dispatcher_add_view(
         desktop->view_dispatcher,
         DesktopViewIdMain,
         view_stack_get_view(desktop->main_view_stack));
     view_dispatcher_add_view(
         desktop->view_dispatcher,
+        DesktopViewIdLauncher,
+        desktop_main_get_launcher_view(desktop->main_view));
+    view_dispatcher_add_view(
+        desktop->view_dispatcher,
         DesktopViewIdLocked,
-        view_stack_get_view(desktop->locked_view_stack));
+        desktop_view_locked_get_view(desktop->locked_view));
     view_dispatcher_add_view(
         desktop->view_dispatcher,
         DesktopViewIdLockMenu,
@@ -417,8 +417,12 @@ void desktop_unlock(Desktop* desktop) {
     gui_set_lockdown(gui, false);
     furi_record_close(RECORD_GUI);
     desktop_view_locked_unlock(desktop->locked_view);
+    desktop_main_reset_launcher(desktop->main_view);
+    scene_manager_set_scene_state(desktop->scene_manager, DesktopSceneMain, DesktopViewIdLauncher);
     scene_manager_search_and_switch_to_previous_scene(desktop->scene_manager, DesktopSceneMain);
-    desktop_auto_lock_arm(desktop);
+    if(!desktop->app_running) {
+        desktop_auto_lock_arm(desktop);
+    }
     furi_hal_rtc_reset_flag(FuriHalRtcFlagLock);
     furi_hal_rtc_set_pin_fails(0);
 
@@ -518,6 +522,7 @@ int32_t desktop_srv(void* p) {
 
     desktop_init_settings(desktop);
 
+    scene_manager_set_scene_state(desktop->scene_manager, DesktopSceneMain, DesktopViewIdLauncher);
     scene_manager_next_scene(desktop->scene_manager, DesktopSceneMain);
 
     if(desktop_pin_code_is_set()) {

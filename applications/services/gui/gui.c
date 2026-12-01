@@ -52,7 +52,6 @@ void gui_input_events_callback(const void* value, void* ctx) {
     furi_thread_flags_set(gui->thread_id, GUI_THREAD_FLAG_INPUT);
 }
 
-// Only Fullscreen supports vertical display for now
 static bool gui_redraw_fs(Gui* gui) {
     canvas_set_orientation(gui->canvas, CanvasOrientationHorizontal);
     canvas_frame_set(gui->canvas, 0, 0, GUI_DISPLAY_WIDTH, GUI_DISPLAY_HEIGHT);
@@ -228,16 +227,13 @@ static bool gui_redraw_window(Gui* gui) {
     return false;
 }
 
-static bool gui_redraw_desktop(Gui* gui) {
+static void gui_redraw_desktop(Gui* gui) {
     canvas_set_orientation(gui->canvas, CanvasOrientationHorizontal);
     canvas_frame_set(gui->canvas, 0, 0, GUI_DISPLAY_WIDTH, GUI_DISPLAY_HEIGHT);
     ViewPort* view_port = gui_view_port_find_enabled(gui->layers[GuiLayerDesktop]);
     if(view_port) {
         view_port_draw(view_port, gui->canvas);
-        return true;
     }
-
-    return false;
 }
 
 static void gui_redraw(Gui* gui) {
@@ -249,18 +245,17 @@ static void gui_redraw(Gui* gui) {
 
         canvas_reset(gui->canvas);
 
-        if(gui->lockdown) {
-            gui_redraw_desktop(gui);
-            bool need_attention =
-                (gui_view_port_find_enabled(gui->layers[GuiLayerWindow]) != 0 ||
-                 gui_view_port_find_enabled(gui->layers[GuiLayerFullscreen]) != 0);
-            gui_redraw_status_bar(gui, need_attention);
-        } else {
-            if(!gui_redraw_fs(gui)) {
-                if(!gui_redraw_window(gui)) {
-                    gui_redraw_desktop(gui);
-                }
-                gui_redraw_status_bar(gui, false);
+        if(gui->lockdown || !gui_redraw_fs(gui)) {
+            if(gui->lockdown || !gui_redraw_window(gui)) {
+                gui_redraw_desktop(gui);
+            }
+            const CanvasOrientation orientation = canvas_get_orientation(gui->canvas);
+            if(orientation == CanvasOrientationHorizontal ||
+               orientation == CanvasOrientationHorizontalFlip) {
+                const bool need_attention =
+                    gui->lockdown && (gui_view_port_find_enabled(gui->layers[GuiLayerWindow]) ||
+                                      gui_view_port_find_enabled(gui->layers[GuiLayerFullscreen]));
+                gui_redraw_status_bar(gui, need_attention);
             }
         }
 
@@ -353,10 +348,9 @@ void gui_add_view_port(Gui* gui, ViewPort* view_port, GuiLayer layer) {
     furi_check(view_port);
     furi_check(layer < GuiLayerMAX);
 
-    // Only fullscreen supports Vertical orientation for now
     ViewPortOrientation view_port_orientation = view_port_get_orientation(view_port);
     furi_check(
-        (layer == GuiLayerFullscreen) ||
+        (layer == GuiLayerFullscreen || layer == GuiLayerDesktop) ||
         ((view_port_orientation != ViewPortOrientationVertical) &&
          (view_port_orientation != ViewPortOrientationVerticalFlip)));
 

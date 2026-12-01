@@ -32,6 +32,7 @@ typedef enum {
     DesktopViewIdPinInput,
     DesktopViewIdPinTimeout,
     DesktopViewIdSlideshow,
+    DesktopViewIdLauncher,
     DesktopViewIdTotal,
 } DesktopViewId;
 
@@ -58,7 +59,6 @@ struct Desktop {
     DesktopViewPinInput* pin_input_view;
 
     ViewStack* main_view_stack;
-    ViewStack* locked_view_stack;
 
     ViewPort* lock_icon_viewport;
     ViewPort* dummy_mode_icon_viewport;

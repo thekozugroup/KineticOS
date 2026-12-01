@@ -1,7 +1,6 @@
 #include <furi.h>
 #include <furi_hal.h>
 #include <gui/scene_manager.h>
-#include <gui/view_stack.h>
 #include <stdint.h>
 
 #include "../desktop.h"
@@ -31,13 +30,11 @@ static void desktop_scene_locked_new_idle_animation_callback(void* context) {
 void desktop_scene_locked_on_enter(void* context) {
     Desktop* desktop = (Desktop*)context;
 
-    // callbacks for 1-st layer
     animation_manager_set_new_idle_callback(
         desktop->animation_manager, desktop_scene_locked_new_idle_animation_callback);
     animation_manager_set_check_callback(desktop->animation_manager, NULL);
     animation_manager_set_interact_callback(desktop->animation_manager, NULL);
 
-    // callbacks for 2-nd layer
     desktop_view_locked_set_callback(desktop->locked_view, desktop_scene_locked_callback, desktop);
 
     bool switch_to_timeout_scene = false;
@@ -56,11 +53,11 @@ void desktop_scene_locked_on_enter(void* context) {
                     desktop->scene_manager, DesktopScenePinTimeout, pin_timeout);
                 switch_to_timeout_scene = true;
             } else {
-                desktop_view_locked_close_doors(desktop->locked_view);
+                desktop_view_locked_start_delay(desktop->locked_view);
             }
         } else {
             desktop_view_locked_lock(desktop->locked_view, false);
-            desktop_view_locked_close_doors(desktop->locked_view);
+            desktop_view_locked_start_delay(desktop->locked_view);
         }
         scene_manager_set_scene_state(
             desktop->scene_manager, DesktopSceneLocked, DesktopSceneLockedStateRepeatEnter);
@@ -84,15 +81,10 @@ bool desktop_scene_locked_on_event(void* context, SceneManagerEvent event) {
             desktop_unlock(desktop);
             consumed = true;
             break;
-        case DesktopLockedEventDoorsClosed:
-            notification_message(desktop->notification, &sequence_display_backlight_off);
-            consumed = true;
-            break;
         case DesktopLockedEventUpdate:
-            if(desktop_view_locked_is_locked_hint_visible(desktop->locked_view)) {
+            if(desktop_view_locked_update(desktop->locked_view)) {
                 notification_message(desktop->notification, &sequence_display_backlight_off);
             }
-            desktop_view_locked_update(desktop->locked_view);
             consumed = true;
             break;
         case DesktopLockedEventShowPinInput:

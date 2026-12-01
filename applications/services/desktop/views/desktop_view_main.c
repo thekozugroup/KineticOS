@@ -1,15 +1,10 @@
-#include <gui/gui_i.h>
-#include <gui/view.h>
-#include <gui/elements.h>
-#include <gui/canvas.h>
 #include <furi.h>
-#include <input/input.h>
-#include <dolphin/dolphin.h>
 
 #include "desktop_view_main.h"
 
 struct DesktopMainView {
     View* view;
+    View* launcher_view;
     DesktopMainViewCallback callback;
     void* context;
     FuriTimer* poweroff_timer;
@@ -18,9 +13,135 @@ struct DesktopMainView {
 
 #define DESKTOP_MAIN_VIEW_POWEROFF_TIMEOUT 5000
 
+typedef struct {
+    size_t selected;
+    bool idle;
+} DesktopLauncherModel;
+
+static const struct {
+    const char* label;
+    DesktopEvent event;
+} launcher_items[] = {
+    {"Read NFC", DesktopMainEventReadNfc},
+    {"Read RFID", DesktopMainEventReadRfid},
+    {"Remotes", DesktopMainEventOpenRemotes},
+    {"Advanced", DesktopMainEventOpenMenu},
+};
+
 static void desktop_main_poweroff_timer_callback(void* context) {
     DesktopMainView* main_view = context;
     main_view->callback(DesktopMainEventOpenPowerOff, main_view->context);
+}
+
+static void desktop_main_poweroff_input(DesktopMainView* main_view, const InputEvent* event) {
+    if(event->key == InputKeyBack) {
+        if(event->type == InputTypePress) {
+            furi_timer_start(main_view->poweroff_timer, DESKTOP_MAIN_VIEW_POWEROFF_TIMEOUT);
+        } else if(event->type == InputTypeRelease) {
+            furi_timer_stop(main_view->poweroff_timer);
+        }
+    }
+}
+
+static void desktop_main_exit(void* context) {
+    DesktopMainView* main_view = context;
+    furi_timer_stop(main_view->poweroff_timer);
+}
+
+static void desktop_main_draw_heading(Canvas* canvas) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 32, 9, AlignCenter, AlignTop, "SonicFlipper");
+    canvas_draw_line(canvas, 4, 23, 59, 23);
+}
+
+void desktop_main_draw_saver(Canvas* canvas, const char* title, const char* hint) {
+    desktop_main_draw_heading(canvas);
+    canvas_draw_rbox(canvas, 15, 48, 34, 24, 5);
+    canvas_draw_line(canvas, 31, 48, 27, 42);
+    canvas_draw_disc(canvas, 26, 41, 2);
+    canvas_draw_box(canvas, 21, 72, 5, 3);
+    canvas_draw_box(canvas, 38, 72, 5, 3);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_disc(canvas, 24, 57, 2);
+    canvas_draw_disc(canvas, 39, 57, 2);
+    canvas_draw_line(canvas, 28, 65, 35, 65);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str_aligned(canvas, 32, 88, AlignCenter, AlignTop, title);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 32, 119, AlignCenter, AlignBottom, hint);
+}
+
+static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
+    const DesktopLauncherModel* model = context;
+    if(model->idle) {
+        desktop_main_draw_saver(canvas, NULL, "OK  Open");
+        canvas_draw_str_aligned(canvas, 32, 107, AlignCenter, AlignBottom, "Hold Up  Lock");
+        return;
+    }
+
+    desktop_main_draw_heading(canvas);
+    for(size_t i = 0; i < COUNT_OF(launcher_items); i++) {
+        const int32_t y = 28 + (int32_t)i * 18;
+        canvas_set_color(canvas, ColorBlack);
+        if(i == model->selected) {
+            canvas_draw_rbox(canvas, 4, y, 56, 17, 3);
+            canvas_set_color(canvas, ColorWhite);
+        }
+        canvas_draw_str_aligned(
+            canvas, 32, y + 8, AlignCenter, AlignCenter, launcher_items[i].label);
+    }
+
+    const bool advanced = launcher_items[model->selected].event == DesktopMainEventOpenMenu;
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(
+        canvas, 32, 110, AlignCenter, AlignBottom, advanced ? "OK  Menu" : "Hold Up  Lock");
+    canvas_draw_str_aligned(
+        canvas, 32, 122, AlignCenter, AlignBottom, advanced ? "Hold OK  Stock" : "Back  Idle");
+}
+
+static bool desktop_main_launcher_input(InputEvent* event, void* context) {
+    DesktopMainView* main_view = context;
+    desktop_main_poweroff_input(main_view, event);
+    if(event->key == InputKeyUp && event->type == InputTypeLong) {
+        main_view->callback(DesktopMainEventOpenLockMenu, main_view->context);
+        return true;
+    }
+    const bool short_press = event->type == InputTypeShort;
+    if(!short_press && event->type != InputTypeLong && event->type != InputTypeRepeat) {
+        return true;
+    }
+
+    DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
+    DesktopEvent action = launcher_items[model->selected].event;
+    bool update = false;
+    bool dispatch = false;
+    if(model->idle) {
+        if(short_press && event->key == InputKeyOk) {
+            model->idle = false;
+            update = true;
+        }
+    } else if(short_press && event->key == InputKeyBack) {
+        model->idle = true;
+        update = true;
+    } else if(event->key == InputKeyDown || (short_press && event->key == InputKeyUp)) {
+        const size_t count = COUNT_OF(launcher_items);
+        const size_t step = event->key == InputKeyUp ? count - 1 : 1;
+        model->selected = (model->selected + step) % count;
+        update = true;
+    } else if(event->key == InputKeyOk) {
+        dispatch = short_press;
+        if(event->type == InputTypeLong && action == DesktopMainEventOpenMenu) {
+            action = DesktopMainEventOpenLegacyDesktop;
+            dispatch = true;
+        }
+    }
+    view_commit_model(main_view->launcher_view, update);
+    if(dispatch) {
+        main_view->callback(action, main_view->context);
+    }
+    return true;
 }
 
 void desktop_main_set_callback(
@@ -38,12 +159,22 @@ View* desktop_main_get_view(DesktopMainView* main_view) {
     return main_view->view;
 }
 
+View* desktop_main_get_launcher_view(DesktopMainView* main_view) {
+    return main_view->launcher_view;
+}
+
+void desktop_main_reset_launcher(DesktopMainView* main_view) {
+    DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
+    *model = (DesktopLauncherModel){0};
+    view_commit_model(main_view->launcher_view, true);
+}
+
 void desktop_main_set_dummy_mode_state(DesktopMainView* main_view, bool dummy_mode) {
     furi_assert(main_view);
     main_view->dummy_mode = dummy_mode;
 }
 
-bool desktop_main_input_callback(InputEvent* event, void* context) {
+static bool desktop_main_input_callback(InputEvent* event, void* context) {
     furi_assert(event);
     furi_assert(context);
 
@@ -87,12 +218,9 @@ bool desktop_main_input_callback(InputEvent* event, void* context) {
         }
     }
 
-    if(event->key == InputKeyBack) {
-        if(event->type == InputTypePress) {
-            furi_timer_start(main_view->poweroff_timer, DESKTOP_MAIN_VIEW_POWEROFF_TIMEOUT);
-        } else if(event->type == InputTypeRelease) {
-            furi_timer_stop(main_view->poweroff_timer);
-        }
+    desktop_main_poweroff_input(main_view, event);
+    if(event->key == InputKeyBack && event->type == InputTypeShort) {
+        main_view->callback(DesktopMainEventOpenLauncher, main_view->context);
     }
 
     return true;
@@ -104,6 +232,16 @@ DesktopMainView* desktop_main_alloc(void) {
     main_view->view = view_alloc();
     view_set_context(main_view->view, main_view);
     view_set_input_callback(main_view->view, desktop_main_input_callback);
+    view_set_exit_callback(main_view->view, desktop_main_exit);
+    main_view->launcher_view = view_alloc();
+    view_set_context(main_view->launcher_view, main_view);
+    view_set_orientation(main_view->launcher_view, ViewOrientationVertical);
+    view_set_draw_callback(main_view->launcher_view, desktop_main_launcher_draw);
+    view_set_input_callback(main_view->launcher_view, desktop_main_launcher_input);
+    view_set_exit_callback(main_view->launcher_view, desktop_main_exit);
+    view_allocate_model(
+        main_view->launcher_view, ViewModelTypeLocking, sizeof(DesktopLauncherModel));
+    desktop_main_reset_launcher(main_view);
 
     main_view->poweroff_timer =
         furi_timer_alloc(desktop_main_poweroff_timer_callback, FuriTimerTypeOnce, main_view);
@@ -114,6 +252,7 @@ DesktopMainView* desktop_main_alloc(void) {
 void desktop_main_free(DesktopMainView* main_view) {
     furi_assert(main_view);
     view_free(main_view->view);
+    view_free(main_view->launcher_view);
     furi_timer_free(main_view->poweroff_timer);
     free(main_view);
 }
