@@ -507,7 +507,11 @@ int32_t nfc_app(void* p) {
     NfcApp* nfc = nfc_app_alloc();
     const char* args = p;
 
-    if(args && strlen(args)) {
+    if(args && strcmp(args, "sonic-read") == 0) {
+        view_dispatcher_attach_to_gui(
+            nfc->view_dispatcher, nfc->gui, ViewDispatcherTypeFullscreen);
+        scene_manager_next_scene(nfc->scene_manager, NfcSceneSonicRead);
+    } else if(args && strlen(args)) {
         if(sscanf(args, "RPC %p", &nfc->rpc_ctx) == 1) {
             rpc_system_app_set_callback(nfc->rpc_ctx, nfc_app_rpc_command_callback, nfc);
             rpc_system_app_send_started(nfc->rpc_ctx);
