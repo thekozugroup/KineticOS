@@ -38,8 +38,8 @@ static void infrared_kinetic_remotes_draw(Canvas* canvas, void* model) {
     }
 
     canvas_draw_line(canvas, 0, 115, 63, 115);
-    canvas_draw_str(canvas, 3, 125, "OK Open");
-    canvas_draw_str_aligned(canvas, 61, 125, AlignRight, AlignBottom, "Back");
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 static bool infrared_kinetic_remotes_input(InputEvent* event, void* context) {

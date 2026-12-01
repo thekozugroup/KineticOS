@@ -162,8 +162,9 @@ static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
     furi_string_set(label, infrared_remote_get_signal_name(model->remote, model->selected));
     elements_scrollable_text_line(canvas, 3, footer + 11, width - 6, label, command_scroll, false);
     furi_string_free(label);
-    canvas_draw_str(canvas, 3, 125, model->send_failed ? "Failed" : "OK Send");
-    canvas_draw_str_aligned(canvas, width - 3, 125, AlignRight, AlignBottom, "Back");
+    if(model->send_failed) canvas_draw_str(canvas, 2, 125, "Failed");
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionSend_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 static void infrared_quick_remote_scroll(void* context) {

@@ -521,8 +521,8 @@ static void browser_draw_list(Canvas* canvas, FileBrowserModel* model) {
         canvas_draw_line(canvas, 0, 16, width - 1, 16);
         canvas_set_font(canvas, FontSecondary);
         canvas_draw_line(canvas, 0, footer_y, width - 1, footer_y);
-        canvas_draw_str(canvas, 3, height - 3, "OK Open");
-        canvas_draw_str_aligned(canvas, width - 3, height - 3, AlignRight, AlignBottom, "Back");
+        canvas_draw_icon(canvas, 26, footer_y + 1, &I_KineticActionNext_12x12);
+        canvas_draw_icon(canvas, 49, footer_y + 1, &I_KineticActionBack_12x12);
     }
 
     FuriString* filename = furi_string_alloc();

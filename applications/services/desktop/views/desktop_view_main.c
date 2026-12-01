@@ -111,7 +111,8 @@ static void desktop_main_advanced_draw(Canvas* canvas, size_t selected) {
     }
 
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_str_aligned(canvas, 32, 126, AlignCenter, AlignBottom, "Back");
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
@@ -122,8 +123,9 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     }
 
     if(model->page == DesktopLauncherPageSaver) {
-        desktop_main_draw_saver(canvas, NULL, "OK  Open");
+        desktop_main_draw_saver(canvas, NULL, NULL);
         canvas_draw_str_aligned(canvas, 32, 107, AlignCenter, AlignBottom, "Hold Up  Lock");
+        canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
         return;
     }
 
@@ -143,11 +145,12 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     const bool advanced =
         launcher_items[model->selected].event == DesktopMainEventOpenLegacyDesktop;
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(
-        canvas, 32, 114, AlignCenter, AlignBottom, advanced ? "OK  Menu" : "OK  Open");
-    canvas_draw_str_aligned(
-        canvas, 32, 125, AlignCenter, AlignBottom, advanced ? "Hold OK Stock" : "Back  Saver");
+    if(advanced) {
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 32, 114, AlignCenter, AlignBottom, "Hold OK Stock");
+    }
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 static bool desktop_main_launcher_input(InputEvent* event, void* context) {
