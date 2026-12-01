@@ -133,7 +133,7 @@ function render(ctx, state, now) {
             const selected = index === state.advancedIndex;
             const settingsHint = selected && item === "Settings";
             if (selected) {
-                const height = settingsHint ? 21 : 11;
+                const height = settingsHint ? 19 : 11;
                 rect(4, y, 56, height);
                 rect(3, y + 1, 58, height - 2);
                 rect(2, y + 2, 60, height - 4);
@@ -281,8 +281,9 @@ function render(ctx, state, now) {
     const cellHeight = 22;
     const iconSize = 20;
     const rowCount = Math.ceil(remote.commands.length / 2);
-    const rowPitch = saved ? 30 : Math.floor((labelDivider - gridTop) / rowCount);
-    const rowInset = saved ? 0 : Math.floor((rowPitch - cellHeight) / 2);
+    const gridHeight = labelDivider - gridTop;
+    const rowPitch = saved ? 30 : Math.min(36, Math.round(gridHeight / rowCount));
+    const rowInset = saved ? 0 : Math.floor((gridHeight - (rowCount - 1) * rowPitch - cellHeight) / 2);
 
     text(remote.title, 3, 4);
     rect(0, saved ? 15 : 12, 64, 1);
