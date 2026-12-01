@@ -44,6 +44,42 @@ static void u2f_view_draw_callback(Canvas* canvas, void* _model) {
     }
 }
 
+static void u2f_view_draw_security_key(Canvas* canvas, void* _model) {
+    const U2fModel* model = _model;
+    static const struct {
+        const char* line1;
+        const char* line2;
+    } messages[] = {
+        [U2fMsgNotConnected] = {"Connect", "via USB"},
+        [U2fMsgIdle] = {"Ready", NULL},
+        [U2fMsgRegister] = {"Register", "this key?"},
+        [U2fMsgAuth] = {"Approve", "sign-in?"},
+        [U2fMsgSuccess] = {"Approved", NULL},
+        [U2fMsgError] = {"Key data", "error"},
+        [U2fMsgKeyFilesMissing] = {"Key files", "missing"},
+        [U2fMsgUsbLocked] = {"Disconnect", "USB"},
+    };
+    const U2fViewMsg message = model->display_msg;
+    const char* line2 = messages[message].line2;
+    const int32_t center = canvas_width(canvas) / 2;
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, center, 12, AlignCenter, AlignTop, "Security Key");
+
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(
+        canvas, center, line2 ? 54 : 60, AlignCenter, AlignTop, messages[message].line1);
+    canvas_draw_str_aligned(canvas, center, 67, AlignCenter, AlignTop, line2);
+
+    canvas_set_font(canvas, FontSecondary);
+    if(message == U2fMsgRegister || message == U2fMsgAuth) {
+        elements_button_center(canvas, "OK");
+    } else {
+        canvas_draw_str_aligned(
+            canvas, center, canvas_height(canvas) - 4, AlignCenter, AlignBottom, "Back");
+    }
+}
+
 static bool u2f_view_input_callback(InputEvent* event, void* context) {
     furi_assert(context);
     U2fView* u2f = context;
@@ -59,13 +95,18 @@ static bool u2f_view_input_callback(InputEvent* event, void* context) {
     return consumed;
 }
 
-U2fView* u2f_view_alloc(void) {
+U2fView* u2f_view_alloc(bool kinetic_key) {
     U2fView* u2f = malloc(sizeof(U2fView));
 
     u2f->view = view_alloc();
     view_allocate_model(u2f->view, ViewModelTypeLocking, sizeof(U2fModel));
     view_set_context(u2f->view, u2f);
-    view_set_draw_callback(u2f->view, u2f_view_draw_callback);
+    if(kinetic_key) {
+        view_set_orientation(u2f->view, ViewOrientationVertical);
+        view_set_draw_callback(u2f->view, u2f_view_draw_security_key);
+    } else {
+        view_set_draw_callback(u2f->view, u2f_view_draw_callback);
+    }
     view_set_input_callback(u2f->view, u2f_view_input_callback);
 
     return u2f;

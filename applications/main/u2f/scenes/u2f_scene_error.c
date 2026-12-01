@@ -12,6 +12,14 @@ static void u2f_scene_error_event_callback(GuiButtonType result, InputType type,
 void u2f_scene_error_on_enter(void* context) {
     U2fApp* app = context;
 
+    if(app->kinetic_key) {
+        u2f_view_set_state(
+            app->u2f_view,
+            app->error == U2fAppErrorNoFiles ? U2fMsgKeyFilesMissing : U2fMsgUsbLocked);
+        view_dispatcher_switch_to_view(app->view_dispatcher, U2fAppViewMain);
+        return;
+    }
+
     if(app->error == U2fAppErrorNoFiles) {
         widget_add_icon_element(app->widget, 0, 0, &I_SDQuestion_35x43);
         widget_add_string_multiline_element(

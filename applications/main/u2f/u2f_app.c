@@ -2,6 +2,7 @@
 #include "u2f_data.h"
 #include <furi.h>
 #include <furi_hal.h>
+#include <string.h>
 
 static bool u2f_app_custom_event_callback(void* context, uint32_t event) {
     furi_assert(context);
@@ -21,8 +22,9 @@ static void u2f_app_tick_event_callback(void* context) {
     scene_manager_handle_tick_event(app->scene_manager);
 }
 
-U2fApp* u2f_app_alloc(void) {
+static U2fApp* u2f_app_alloc(bool kinetic_key) {
     U2fApp* app = malloc(sizeof(U2fApp));
+    app->kinetic_key = kinetic_key;
 
     app->gui = furi_record_open(RECORD_GUI);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
@@ -43,7 +45,7 @@ U2fApp* u2f_app_alloc(void) {
     app->widget = widget_alloc();
     view_dispatcher_add_view(app->view_dispatcher, U2fAppViewError, widget_get_view(app->widget));
 
-    app->u2f_view = u2f_view_alloc();
+    app->u2f_view = u2f_view_alloc(kinetic_key);
     view_dispatcher_add_view(
         app->view_dispatcher, U2fAppViewMain, u2f_view_get_view(app->u2f_view));
 
@@ -85,8 +87,8 @@ void u2f_app_free(U2fApp* app) {
 }
 
 int32_t u2f_app(void* p) {
-    UNUSED(p);
-    U2fApp* u2f_app = u2f_app_alloc();
+    const char* args = p;
+    U2fApp* u2f_app = u2f_app_alloc(args && strcmp(args, "kinetic-key") == 0);
 
     view_dispatcher_run(u2f_app->view_dispatcher);
 

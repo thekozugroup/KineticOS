@@ -12,9 +12,11 @@ typedef enum {
     U2fMsgAuth,
     U2fMsgSuccess,
     U2fMsgError,
+    U2fMsgKeyFilesMissing,
+    U2fMsgUsbLocked,
 } U2fViewMsg;
 
-U2fView* u2f_view_alloc(void);
+U2fView* u2f_view_alloc(bool kinetic_key);
 
 void u2f_view_free(U2fView* u2f);
 
