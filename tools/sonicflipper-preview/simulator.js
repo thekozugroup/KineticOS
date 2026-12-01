@@ -13,7 +13,7 @@ const font = {
     y: "00hhhf1", z: "00v248v",
     0: "ehjlphe", 1: "4c4444e", 2: "eh1248v", 3: "u11611u", 4: "26aiv22", 5: "vgug11u",
     6: "egguhhe", 7: "v124888", 8: "ehhehhe", 9: "ehhf11e",
-    "-": "000e000", "+": "004e400", ".": "0000004", "/": "11248gg", " ": "0000000",
+    "-": "000e000", "+": "004e400", ".": "0000004", "/": "11248gg", "?": "eh12404", " ": "0000000",
 };
 
 const glyphs = Object.fromEntries(Object.entries(font).map(([character, pattern]) => {
@@ -39,6 +39,13 @@ const iconNames = new Set(["card", "check", ...KineticOS.remotes.flatMap(
 const icons = Object.fromEntries(Array.from(iconNames, (name) => [
     name, loadImage(`assets/pixelarticons/${name}.svg`),
 ]));
+
+const keyViews = {
+    disconnected: { lines: ["Connect", "via USB"], action: "Simulate USB host connection" },
+    ready: { lines: ["Ready"], action: "Request test sign-in" },
+    pending: { lines: ["Approve", "sign-in?"] },
+    approved: { lines: ["Approved"], action: "Request test sign-in" },
+};
 
 function textWidth(label) {
     return Array.from(label).reduce((width, character) => width + glyphs[character].columns.length + 1, 0) - 1;
@@ -75,10 +82,11 @@ function render(ctx, state, now) {
             frame(51, 4, 9, 6);
             rect(60, 6, 1, 2);
             rect(53, 6, 5, 2);
-        } else if (wordmark.naturalWidth) {
-            ctx.drawImage(wordmark, 5, 2);
+            rect(0, 14, 64, 1);
+        } else {
+            if (wordmark.naturalWidth) ctx.drawImage(wordmark, 3, 9);
+            rect(4, 23, 56, 1);
         }
-        rect(0, 14, 64, 1);
     }
     function drawIcon(name, x, y, size, selected = false) {
         const icon = icons[name];
@@ -108,10 +116,33 @@ function render(ctx, state, now) {
         });
     }
 
-    if (screen === "advanced" || screen === "stock-entry") {
+    if (screen === "advanced") {
+        text("Advanced", null, 5);
+        rect(4, 16, 56, 1);
+        KineticOS.advanced.forEach((item, index) => {
+            const y = 19 + index * 11;
+            const selected = index === state.advancedIndex;
+            const settingsHint = selected && item === "Settings";
+            if (selected) {
+                const height = settingsHint ? 21 : 11;
+                rect(4, y, 56, height);
+                rect(3, y + 1, 58, height - 2);
+                rect(2, y + 2, 60, height - 4);
+                ctx.fillStyle = white;
+            }
+            const x = Math.min(5, Math.floor((64 - textWidth(item)) / 2));
+            text(item, x, y + 2);
+            if (settingsHint) text("via Full Menu", null, y + 12);
+            ctx.fillStyle = black;
+        });
+        text("Back", null, 119);
+        return;
+    }
+
+    if (screen === "legacy" || screen === "full-menu" || screen === "stock-entry") {
         ctx.setTransform(0, 1, -1, 0, 64, 0);
         const count = KineticOS.stock.length;
-        if (screen === "advanced") {
+        if (screen === "full-menu") {
             [-1, 0, 1].forEach((delta) => {
                 const item = KineticOS.stock[(state.stockIndex + delta + count) % count];
                 const y = 3 + (delta + 1) * 22;
@@ -123,8 +154,9 @@ function render(ctx, state, now) {
             rect(125, 1, 1, 62);
             rect(124, 1 + Math.floor(54 * state.stockIndex / (count - 1)), 3, 8);
         } else {
-            text(KineticOS.stock[state.stockIndex], null, 9, 2, 128);
-            text("Stock entry", null, 31, 1, 128);
+            const legacy = screen === "legacy";
+            text(legacy ? "Stock desktop" : state.launch.app, null, 9, legacy ? 1 : 2, 128);
+            text(legacy ? "OK Menu" : "Stock entry", null, 31, 1, 128);
             text("Back", null, 49, 1, 128);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -142,7 +174,7 @@ function render(ctx, state, now) {
 
     if (screen === "locked" || screen === "idle") {
         header();
-        if (screen === "locked") text("Locked", null, 24);
+        if (screen === "locked") text("Locked", null, 29);
         const radius = 22;
         for (let y = -radius; y < radius; y++) {
             const halfWidth = Math.round(Math.sqrt(radius ** 2 - (y + .5) ** 2));
@@ -211,14 +243,23 @@ function render(ctx, state, now) {
     }
 
     if (screen === "security-key") {
-        header("U2F");
-        text(KineticOS.securityKeySteps[state.securityKeyStep], null, 59);
+        const [first, second] = keyViews[state.keyStatus].lines;
+        text("Security Key", null, 12);
+        text(first, null, second ? 54 : 60);
+        if (second) text(second, null, 67);
+        if (state.keyStatus === "pending") {
+            rect(21, 115, 22, 13);
+            ctx.fillStyle = white;
+            text("OK", null, 118);
+        } else {
+            text("Back", null, 117);
+        }
         return;
     }
 
     if (screen === "remotes") {
         header("Remotes");
-        rows(KineticOS.remotes.map(({ label }) => label), 23, state.remoteIndex, 17);
+        rows(KineticOS.remotes.map(({ label }) => label), 20, state.remoteIndex, 15);
         footer("OK open");
         return;
     }
@@ -226,13 +267,16 @@ function render(ctx, state, now) {
     const remote = KineticOS.remotes[state.remoteIndex];
     header("IR");
     text(remote.title, null, 18);
+    const compact = remote.commands.length > 6;
+    const tileHeight = compact ? 17 : 23;
+    const iconSize = compact ? 16 : 24;
     remote.commands.forEach(({ icon }, index) => {
         const x = 4 + (index % 2) * 30;
-        const y = 29 + Math.floor(index / 2) * 24;
+        const y = 29 + Math.floor(index / 2) * (tileHeight + 1);
         const selected = index === state.commandIndex;
-        if (selected) rect(x, y, 26, 23);
-        else frame(x, y, 26, 23);
-        drawIcon(icon, x + 1, y, 24, selected);
+        if (selected) rect(x, y, 26, tileHeight);
+        else frame(x, y, 26, tileHeight);
+        drawIcon(icon, x + (26 - iconSize) / 2, y, iconSize, selected);
     });
     footer(state.sentUntil ? "Demo sent" : "SIMULATED");
 
@@ -263,6 +307,7 @@ const title = document.getElementById("screen-title");
 const details = document.getElementById("screen-details");
 const launch = document.getElementById("launch");
 const tag = document.getElementById("present-tag");
+const usbHost = document.getElementById("usb-host");
 let state = KineticOS.lock();
 let updateTimer;
 
@@ -273,7 +318,14 @@ function refresh() {
     const selected = KineticOS.home[state.homeIndex].label;
     const remote = KineticOS.remotes[state.remoteIndex];
     const command = state.screen === "commands" ? remote.commands[state.commandIndex].label : "";
-    const securityKeyStatus = KineticOS.securityKeySteps[state.securityKeyStep];
+    const keyStatus = keyViews[state.keyStatus];
+    const keyHint = {
+        disconnected: "Simulate a USB host connection.",
+        ready: "Request a test sign-in from the simulated host.",
+        pending: "Press device OK to approve the simulated request.",
+        approved: "The test sign-in was approved.",
+    }[state.keyStatus];
+    const advanced = KineticOS.advanced[state.advancedIndex];
     const screens = {
         locked: ["Locked", state.pinEnabled ? "Press any device key to enter the demo PIN." : "Press Back three times quickly to open the app list."],
         idle: ["Screensaver", "OK returns to the app list. Hold Up for the lock menu."],
@@ -287,21 +339,24 @@ function refresh() {
         "rfid-result": ["RFID result", "Simulated EM4100. OK scans again. Back returns to the app list."],
         remotes: ["Remotes", remote.label + " is selected. OK opens its controls. Back returns to the app list."],
         commands: [remote.title, state.sentUntil ? command + " demo sent." : command + " is selected. Use the arrows to move. OK simulates sending. Back returns to Remotes."],
-        "security-key": ["2FA Key", securityKeyStatus + ". " + [
-            "OK simulates connecting USB.",
-            "OK starts a demo request.",
-            "OK approves the demo request.",
-            "Back returns to the app list.",
-        ][state.securityKeyStep]],
-        advanced: ["Advanced", "Stock loader menu, sideways in the upright device. " + KineticOS.stock[state.stockIndex] + " is selected."],
-        "stock-entry": [KineticOS.stock[state.stockIndex], "Standard stock entry. Back returns to the loader menu."],
+        "security-key": ["Security Key", keyStatus.lines.join(" ") + (state.keyStatus === "pending" ? " " : ". ") + keyHint],
+        advanced: ["Advanced", advanced + " is selected. " + (advanced === "Settings" ?
+            "OK opens Settings via Full Menu." : "OK opens the stock tool.")],
+        legacy: ["Stock desktop", "OK opens Full Menu. Back returns to the app list."],
+        "full-menu": ["Full Menu", KineticOS.stock[state.stockIndex] + " is selected. OK opens the stock tool."],
+        "stock-entry": [state.launch?.app, "Stock tool preview. Back returns to the previous menu."],
     };
     const [screenTitle, screenDetails] = screens[state.screen];
     if (title.textContent !== screenTitle) title.textContent = screenTitle;
     if (details.textContent !== screenDetails) details.textContent = screenDetails;
     const showTag = state.screen.endsWith("-ready");
-    if (!showTag && document.activeElement === tag) lcd.canvas.focus({ preventScroll: true });
+    const showUsbHost = state.screen === "security-key" && Boolean(keyStatus.action);
+    if ((!showTag && document.activeElement === tag) || (!showUsbHost && document.activeElement === usbHost)) {
+        lcd.canvas.focus({ preventScroll: true });
+    }
     tag.hidden = !showTag;
+    if (showUsbHost && usbHost.textContent !== keyStatus.action) usbHost.textContent = keyStatus.action;
+    usbHost.hidden = !showUsbHost;
     launch.hidden = !state.launch;
     if (state.launch) {
         const { app, args, menu } = state.launch;
@@ -392,6 +447,10 @@ window.addEventListener("blur", () => {
 
 tag.addEventListener("click", () => {
     state = KineticOS.presentTag(state);
+    refresh();
+});
+usbHost.addEventListener("click", () => {
+    state = KineticOS.usbHostAction(state);
     refresh();
 });
 for (const [id, pin] of [["replay-no-pin", false], ["replay-pin", true]]) {

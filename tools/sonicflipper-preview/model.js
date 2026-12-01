@@ -2,48 +2,46 @@
 
 const KineticOS = (() => {
     const home = [
-        { label: "Read NFC", screen: "nfc-ready", launch: { app: "NFC", args: "sonic-read" } },
-        { label: "Read RFID", screen: "rfid-ready", launch: { app: "125 kHz RFID", args: "sonic-read" } },
-        { label: "Remotes", screen: "remotes", launch: { app: "Infrared", args: "sonic-remotes" } },
-        { label: "2FA Key", screen: "security-key", launch: { app: "U2F" } },
-        { label: "Advanced", screen: "advanced", launch: { menu: "loader_show_menu" } },
+        { label: "Read NFC", screen: "nfc-ready", launch: { app: "NFC", args: "kinetic-read" } },
+        { label: "Read RFID", screen: "rfid-ready", launch: { app: "125 kHz RFID", args: "kinetic-read" } },
+        { label: "Remotes", screen: "remotes", launch: { app: "Infrared", args: "kinetic-remotes" } },
+        { label: "2FA Key", screen: "security-key", launch: { app: "U2F", args: "kinetic-key" } },
+        { label: "Advanced", screen: "advanced" },
     ];
+    const advanced = ["NFC", "125 kHz RFID", "Infrared", "Sub-GHz", "iButton", "GPIO", "Apps", "Settings"];
+    const fullMenu = { menu: "loader_show_menu" };
     const stock = ["Sub-GHz", "125 kHz RFID", "NFC", "Infrared", "GPIO", "iButton", "Bad USB", "U2F", "Settings", "Apps"];
     const power = { label: "Power", icon: "power" };
-    const volume = [
-        { label: "Mute", icon: "volume-x" },
-        { label: "Volume up", icon: "volume-3" },
-        { label: "Volume down", icon: "volume-1" },
-    ];
-    const television = [
-        power, ...volume,
-        { label: "Switch television input", icon: "switch" },
-        { label: "Open menu", icon: "menu" },
-    ];
+    const mute = { label: "Mute", icon: "volume-x" };
+    const volumeUp = { label: "Vol+", icon: "volume-3" };
+    const volumeDown = { label: "Vol-", icon: "volume-1" };
     const remotes = [
-        { label: "Saved", title: "Desk TV", commands: television },
-        { label: "TVs", title: "TVs", commands: television },
-        { label: "Audio", title: "Audio", commands: [
-            power, ...volume,
-            { label: "Play", icon: "play" },
-            { label: "Pause", icon: "pause" },
+        { label: "Saved", title: "Desk TV", commands: [
+            power, mute, { ...volumeUp, label: "Volume up" }, { ...volumeDown, label: "Volume down" },
+            { label: "Switch television input", icon: "switch" },
+            { label: "Open menu", icon: "menu" },
         ] },
-        { label: "Projectors", title: "Projectors", commands: [
-            power, { label: "Select source", icon: "switch" },
-            { label: "Brightness up", icon: "plus" },
-            { label: "Brightness down", icon: "minus" },
-            { label: "Blank screen", icon: "monitor" },
-            { label: "Lamp mode", icon: "sun" },
+        { label: "TVs", title: "TV", commands: [
+            power, mute, volumeUp, { label: "Ch+", icon: "arrow-up" },
+            volumeDown, { label: "Ch-", icon: "arrow-down" },
         ] },
-        { label: "A/C", title: "A/C", commands: [
-            power, { label: "Cooling mode", icon: "snowflake" },
-            { label: "Temperature up", icon: "plus" },
-            { label: "Temperature down", icon: "minus" },
-            { label: "Heating mode", icon: "sun" },
-            { label: "Sleep mode", icon: "moon" },
+        { label: "Audio", title: "Audio player", commands: [
+            power, mute, { label: "Play", icon: "play" }, { label: "Pause", icon: "pause" },
+            { label: "Prev", icon: "arrow-left" }, { label: "Next", icon: "arrow-right" },
+            volumeDown, volumeUp,
+        ] },
+        { label: "Projectors", title: "Projector", commands: [power, mute, volumeUp, volumeDown] },
+        { label: "A/C", title: "AC", commands: [
+            { label: "Off", icon: "power" }, { label: "Dry", icon: "wind" },
+            { label: "Cool high", icon: "snowflake-solid" }, { label: "Heat high", icon: "sun-solid" },
+            { label: "Cool low", icon: "snowflake" }, { label: "Heat low", icon: "sun" },
+        ] },
+        { label: "Fans", title: "Fans", commands: [
+            power, { label: "Mode", icon: "sliders" },
+            { label: "Speed+", icon: "plus" }, { label: "Speed-", icon: "minus" },
+            { label: "Rotate", icon: "repeat" }, { label: "Timer", icon: "clock" },
         ] },
     ];
-    const securityKeySteps = ["Connect USB", "Key ready", "Press OK", "Approved"];
     const demoPin = ["Up", "Right", "Down", "Left"];
     const backWindow = 600;
     const longPress = 300;
@@ -53,8 +51,8 @@ const KineticOS = (() => {
         return {
             screen: "locked", pinEnabled, pin: [], pinFailures: 0, pinExpires: 0,
             wrongUntil: 0, waitUntil: 0, backCount: 0, backUntil: 0,
-            homeIndex: 0, stockIndex: 0, remoteIndex: 0, commandIndex: 0,
-            commandFocusedAt: 0, sentUntil: 0, securityKeyStep: 0, launch: null,
+            homeIndex: 0, advancedIndex: 0, stockIndex: 0, remoteIndex: 0, commandIndex: 0,
+            commandFocusedAt: 0, sentUntil: 0, keyStatus: "disconnected", launch: null,
         };
     }
 
@@ -132,8 +130,9 @@ const KineticOS = (() => {
             case "home":
                 if (key === "Back") return { ...state, screen: "idle" };
                 if (key === "OK") {
-                    const { screen, launch } = home[state.homeIndex];
-                    return { ...state, screen, launch, stockIndex: 0, remoteIndex: 0, securityKeyStep: 0 };
+                    if (holdStock) return { ...state, screen: "legacy", launch: null };
+                    const { screen, launch = null } = home[state.homeIndex];
+                    return { ...state, screen, launch, advancedIndex: 0, remoteIndex: 0, keyStatus: "disconnected" };
                 }
                 return step ? { ...state, homeIndex: cycle(state.homeIndex, home.length) } : state;
             case "idle":
@@ -163,16 +162,43 @@ const KineticOS = (() => {
                 return state;
             }
             case "security-key":
-                if (key === "OK" && state.securityKeyStep < securityKeySteps.length - 1) {
-                    return { ...state, securityKeyStep: state.securityKeyStep + 1 };
-                }
+                if (key === "OK" && state.keyStatus === "pending") return { ...state, keyStatus: "approved" };
                 break;
             case "advanced":
-                if (key === "OK") return { ...state, screen: "stock-entry" };
+                if (key === "OK") {
+                    const app = advanced[state.advancedIndex];
+                    if (app === "Settings") {
+                        return {
+                            ...state, screen: "full-menu", launch: fullMenu, menuReturn: "advanced",
+                            stockIndex: stock.indexOf(app),
+                        };
+                    }
+                    return { ...state, screen: "stock-entry", stockReturn: "advanced", launch: { app } };
+                }
+                if (step) return { ...state, advancedIndex: cycle(state.advancedIndex, advanced.length) };
+                break;
+            case "legacy":
+                if (key === "OK") {
+                    return { ...state, screen: "full-menu", launch: fullMenu, menuReturn: "legacy", stockIndex: 0 };
+                }
+                break;
+            case "full-menu":
+                if (key === "OK") {
+                    return {
+                        ...state, screen: "stock-entry", stockReturn: "full-menu",
+                        launch: { app: stock[state.stockIndex] },
+                    };
+                }
+                if (key === "Back") return { ...state, screen: state.menuReturn, launch: null };
                 if (step) return { ...state, stockIndex: cycle(state.stockIndex, stock.length) };
                 break;
             case "stock-entry":
-                if (key === "Back") return { ...state, screen: "advanced" };
+                if (key === "Back") {
+                    return {
+                        ...state, screen: state.stockReturn,
+                        launch: state.stockReturn === "full-menu" ? fullMenu : null,
+                    };
+                }
                 break;
         }
 
@@ -185,6 +211,11 @@ const KineticOS = (() => {
         return state;
     }
 
+    function usbHostAction(state) {
+        if (state.screen !== "security-key" || state.keyStatus === "pending") return state;
+        return { ...state, keyStatus: state.keyStatus === "disconnected" ? "ready" : "pending" };
+    }
+
     function nextUpdate(state, now) {
         if (state.screen === "locked" && state.backCount) return state.backUntil + 1;
         if (state.screen === "pin") return Math.min(state.pinExpires, state.wrongUntil || Infinity);
@@ -192,5 +223,5 @@ const KineticOS = (() => {
         return state.sentUntil || Infinity;
     }
 
-    return { home, stock, remotes, securityKeySteps, demoPin, longPress, lock, tick, input, presentTag, nextUpdate };
+    return { home, advanced, stock, remotes, demoPin, longPress, lock, tick, input, presentTag, usbHostAction, nextUpdate };
 })();

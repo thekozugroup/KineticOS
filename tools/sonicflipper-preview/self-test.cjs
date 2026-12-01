@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { runInThisContext } = require("node:vm");
 const modelPath = require.resolve("./model.js");
-const { home, stock, remotes, securityKeySteps, demoPin, lock, tick, input, presentTag } =
+const { home, advanced, stock, remotes, demoPin, lock, tick, input, presentTag, usbHostAction } =
     runInThisContext(readFileSync(modelPath, "utf8") + "\nKineticOS;", { filename: modelPath });
 
 function tap(state, key, now) {
@@ -40,11 +40,11 @@ assert.equal(tap(saver, "OK", 500).screen, "home");
 assert.equal(input(saver, "Up", 500, "long").screen, "lock-menu");
 assert.equal(tap(appList, "Up", 400).homeIndex, home.length - 1);
 assert.deepEqual(home.map(({ label, launch }) => [label, launch]), [
-    ["Read NFC", { app: "NFC", args: "sonic-read" }],
-    ["Read RFID", { app: "125 kHz RFID", args: "sonic-read" }],
-    ["Remotes", { app: "Infrared", args: "sonic-remotes" }],
-    ["2FA Key", { app: "U2F" }],
-    ["Advanced", { menu: "loader_show_menu" }],
+    ["Read NFC", { app: "NFC", args: "kinetic-read" }],
+    ["Read RFID", { app: "125 kHz RFID", args: "kinetic-read" }],
+    ["Remotes", { app: "Infrared", args: "kinetic-remotes" }],
+    ["2FA Key", { app: "U2F", args: "kinetic-key" }],
+    ["Advanced", undefined],
 ]);
 
 const pin = tap(lock(true), "Up", 0);
@@ -90,14 +90,16 @@ for (const [index, radio] of ["nfc", "rfid"].entries()) {
 const remoteHub = play(appList, ["Down", "Down", "OK"], 400);
 assert.equal(remoteHub.screen, "remotes");
 assert.deepEqual(remoteHub.launch, home[2].launch);
-assert.deepEqual(remotes.map(({ label }) => label), ["Saved", "TVs", "Audio", "Projectors", "A/C"]);
-assert.equal(tap(remoteHub, "Up", 700).remoteIndex, 4);
+assert.deepEqual(remotes.map(({ label }) => label), ["Saved", "TVs", "Audio", "Projectors", "A/C", "Fans"]);
+assert.equal(tap(remoteHub, "Up", 700).remoteIndex, 5);
+assert.deepEqual(remotes.at(-1).commands.map(({ label }) => label),
+    ["Power", "Mode", "Speed+", "Speed-", "Rotate", "Timer"]);
 for (const [index, remote] of remotes.entries()) {
     const grid = play(remoteHub, [...Array(index).fill("Down"), "OK"], 700);
     assert.equal(grid.screen, "commands");
     assert.equal(grid.remoteIndex, index);
     assert.equal(grid.commandIndex, 0);
-    assert.equal(remote.commands[0].label, "Power");
+    assert.equal(remote.commands[0].icon, "power");
     const returned = tap(grid, "Back", 1300);
     assert.equal(returned.screen, "remotes");
     assert.equal(returned.remoteIndex, index);
@@ -126,27 +128,52 @@ assert.equal(tick(sent, 2500).sentUntil, 0);
 assert.equal(tap(sent, "Right", 1400).sentUntil, 0);
 assert.equal(tap(sent, "Back", 1400).sentUntil, 0);
 
-let securityKey = play(appList, ["Down", "Down", "Down", "OK"], 400);
+const securityKey = play(appList, ["Down", "Down", "Down", "OK"], 400);
 assert.equal(securityKey.screen, "security-key");
-assert.deepEqual(securityKey.launch, { app: "U2F" });
-assert.deepEqual(securityKeySteps, ["Connect USB", "Key ready", "Press OK", "Approved"]);
-for (let step = 0; step < securityKeySteps.length; step++) {
-    assert.equal(securityKey.securityKeyStep, step);
-    assert.equal(input(securityKey, "OK", 900, "press"), securityKey);
-    securityKey = tap(securityKey, "OK", 900);
-}
-assert.equal(securityKey.securityKeyStep, 3);
-assert.equal(play(securityKey, ["Back", "OK"], 1000).securityKeyStep, 0);
+assert.deepEqual(securityKey.launch, { app: "U2F", args: "kinetic-key" });
+assert.equal(securityKey.keyStatus, "disconnected");
+assert.equal(usbHostAction(appList), appList);
+assert.equal(tap(securityKey, "OK", 900), securityKey);
+const keyReady = usbHostAction(securityKey);
+assert.equal(keyReady.keyStatus, "ready");
+assert.equal(tap(keyReady, "OK", 900), keyReady);
+const keyPending = usbHostAction(keyReady);
+assert.equal(keyPending.keyStatus, "pending");
+assert.equal(usbHostAction(keyPending), keyPending);
+assert.equal(input(keyPending, "OK", 900, "long"), keyPending);
+const keyApproved = tap(keyPending, "OK", 900);
+assert.equal(keyApproved.keyStatus, "approved");
+assert.equal(tap(keyApproved, "OK", 1000), keyApproved);
+assert.equal(usbHostAction(keyApproved).keyStatus, "pending");
+assert.equal(play(keyPending, ["Back", "OK"], 1000).keyStatus, "disconnected");
 
-const advanced = play(appList, ["Up", "OK"], 400);
-assert.equal(advanced.screen, "advanced");
-assert.equal(input(tap(appList, "Up", 400), "OK", 600, "long").screen, "advanced");
-assert.deepEqual(advanced.launch, { menu: "loader_show_menu" });
-assert.equal(tap(advanced, "Up", 600).stockIndex, stock.length - 1);
-const stockEntry = play(advanced, ["Down", "OK"], 600);
-assert.equal(stockEntry.screen, "stock-entry");
-assert.equal(stock[stockEntry.stockIndex], "125 kHz RFID");
-assert.equal(tap(stockEntry, "Back", 800).stockIndex, 1);
-assert.equal(play(stockEntry, ["Back", "Back"], 800).screen, "home");
+const advancedChoice = tap(appList, "Up", 400);
+const advancedList = tap(advancedChoice, "OK", 500);
+assert.equal(advancedList.screen, "advanced");
+assert.equal(advancedList.launch, null);
+assert.deepEqual(advanced, ["NFC", "125 kHz RFID", "Infrared", "Sub-GHz", "iButton", "GPIO", "Apps", "Settings"]);
+for (const [index, app] of advanced.slice(0, -1).entries()) {
+    const stockEntry = play(advancedList, [...Array(index).fill("Down"), "OK"], 600);
+    assert.equal(stockEntry.screen, "stock-entry");
+    assert.deepEqual(stockEntry.launch, { app });
+    const returned = tap(stockEntry, "Back", 1400);
+    assert.equal(returned.screen, "advanced");
+    assert.equal(returned.advancedIndex, index);
+}
+const settings = tap(advancedList, "Up", 600);
+assert.equal(settings.advancedIndex, advanced.length - 1);
+const fromSettings = tap(settings, "OK", 700);
+assert.equal(fromSettings.screen, "full-menu");
+assert.deepEqual(fromSettings.launch, { menu: "loader_show_menu" });
+assert.equal(stock[fromSettings.stockIndex], "Settings");
+assert.deepEqual(tap(fromSettings, "OK", 800).launch, { app: "Settings" });
+assert.equal(tap(fromSettings, "Back", 800).advancedIndex, settings.advancedIndex);
+
+const legacy = input(advancedChoice, "OK", 600, "long");
+assert.equal(legacy.screen, "legacy");
+const fromLegacy = tap(legacy, "OK", 700);
+assert.equal(fromLegacy.screen, "full-menu");
+assert.equal(stock[fromLegacy.stockIndex], "Sub-GHz");
+assert.equal(play(fromLegacy, ["Back", "Back"], 800).screen, "home");
 
 console.log("KineticOS state self-test passed");
