@@ -110,12 +110,41 @@ static bool infrared_quick_remote_input(InputEvent* event, void* context) {
     return true;
 }
 
+static bool infrared_quick_remote_find_only_saved(InfraredApp* infrared) {
+    File* directory = storage_file_alloc(infrared->storage);
+    bool found = false;
+    if(storage_dir_open(directory, INFRARED_APP_FOLDER)) {
+        FileInfo info;
+        char name[256];
+        while(storage_dir_read(directory, &info, name, sizeof(name))) {
+            if(file_info_is_dir(&info)) {
+                // Universal remote resources are separate from saved remotes.
+                if(strcasecmp(name, "assets") == 0) continue;
+                found = false;
+                break;
+            }
+            const char* extension = strrchr(name, '.');
+            if(!extension || strcasecmp(extension, INFRARED_APP_EXTENSION) != 0) continue;
+            if(found) {
+                found = false;
+                break;
+            }
+            furi_string_printf(infrared->file_path, "%s/%s", INFRARED_APP_FOLDER, name);
+            found = true;
+        }
+    }
+    storage_dir_close(directory);
+    storage_file_free(directory);
+    return found;
+}
+
 static bool infrared_quick_remote_pick(InfraredApp* infrared) {
     DialogsFileBrowserOptions options;
     dialog_file_browser_set_basic_options(&options, INFRARED_APP_EXTENSION, &I_ir_10px);
     options.base_path = INFRARED_APP_FOLDER;
-    furi_string_set(infrared->file_path, INFRARED_APP_FOLDER);
 
+    bool selected = infrared_quick_remote_find_only_saved(infrared);
+    if(!selected) furi_string_set(infrared->file_path, INFRARED_APP_FOLDER);
     while(storage_sd_status(infrared->storage) == FSE_OK) {
         FileInfo info;
         if(storage_common_stat(infrared->storage, INFRARED_APP_FOLDER, &info) != FSE_OK ||
@@ -123,10 +152,12 @@ static bool infrared_quick_remote_pick(InfraredApp* infrared) {
             infrared_show_error_message(infrared, "No saved\nremotes");
             return false;
         }
-        if(!dialog_file_browser_show(
+        if(!selected &&
+           !dialog_file_browser_show(
                infrared->dialogs, infrared->file_path, infrared->file_path, &options)) {
             return false;
         }
+        selected = false;
         InfraredErrorCode error =
             infrared_remote_load(infrared->remote, furi_string_get_cstr(infrared->file_path));
         if(INFRARED_ERROR_PRESENT(error)) {
