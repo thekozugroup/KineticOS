@@ -101,7 +101,7 @@ static void desktop_main_advanced_draw(Canvas* canvas, size_t selected) {
         const bool full_menu = advanced_items[i].event == DesktopMainEventOpenMenu;
         canvas_set_color(canvas, ColorBlack);
         if(i == selected) {
-            canvas_draw_rbox(canvas, 2, y, 60, full_menu ? 21 : 11, 2);
+            canvas_draw_rbox(canvas, 2, y, 60, full_menu ? 19 : 11, 2);
             canvas_set_color(canvas, ColorWhite);
         }
         canvas_draw_str(canvas, 5, y + 8, advanced_items[i].label);
@@ -147,7 +147,7 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     canvas_draw_str_aligned(
         canvas, 32, 114, AlignCenter, AlignBottom, advanced ? "OK  Menu" : "OK  Open");
     canvas_draw_str_aligned(
-        canvas, 32, 125, AlignCenter, AlignBottom, advanced ? "Hold OK  Stock" : "Back  Saver");
+        canvas, 32, 125, AlignCenter, AlignBottom, advanced ? "Hold OK Stock" : "Back  Saver");
 }
 
 static bool desktop_main_launcher_input(InputEvent* event, void* context) {
