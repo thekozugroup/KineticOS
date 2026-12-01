@@ -10,6 +10,12 @@ KineticOS forks [Flipper Zero firmware 1.5.1](https://github.com/flipperdevices/
 | Momentum | Use its desktop and menu customization as a design reference. Its maintainers already incorporate much of Unleashed, so joining the complete forks would duplicate work. [Momentum project](https://github.com/Next-Flip/Momentum-Firmware) |
 | Unleashed | Review individual patches when a specific supported workflow needs one. Check source licensing, dependencies, SDK impact, and emulator behavior before importing it. [Unleashed project](https://github.com/DarkFlippers/unleashed-firmware) |
 
+## Portrait views and theming
+
+Momentum's Vertical style turns its main menu upright, including the list and navigation. Momentum's asset packs supply animations, icons, and fonts. App views still need to be laid out for 64 × 128. KineticOS uses the stock per-view orientation API for each port and ships its theme and priority workflow defaults with the firmware. Momentum's menu ordering and theme management are useful references for future settings. [Momentum Vertical menu source](https://github.com/Next-Flip/Momentum-Firmware/blob/e1784e7418d8b074e971983ceb6fef0f37e52ae4/applications/services/gui/modules/menu.c#L277-L315) · [Momentum asset packs](https://github.com/Next-Flip/Momentum-Firmware/wiki/Graphics#asset-pack)
+
+Port the full NFC reader, full RFID reader, and IR learning and editing when those workflows need the same portrait treatment. Reuse the existing workers, saved-file formats, and app APIs. Check input, long names, errors, and Back behavior on the 64 × 128 display. Keep each existing app accessible in its own orientation through Advanced while its portrait views are being developed.
+
 ## Everyday workflows
 
 - On boot and after unlocking, show Read NFC, Read RFID, Remotes, 2FA Key, and Advanced. Back opens the portrait saver.
