@@ -1,6 +1,6 @@
 # KineticOS development plan
 
-KineticOS forks [Flipper Zero firmware 1.5.1](https://github.com/flipperdevices/flipperzero-firmware/releases/tag/1.5.1). It keeps the published SDK 88.2 symbol table and the official radio transmit policy. The first release changes the desktop and frequently used workflows. Advanced opens the stock menu, including access to settings and compatible apps on the microSD card.
+KineticOS forks [Flipper Zero firmware 1.5.1](https://github.com/flipperdevices/flipperzero-firmware/releases/tag/1.5.1). It keeps the published SDK 88.2 symbol table and the official radio transmit policy. The first release changes the desktop and frequently used workflows. Advanced opens a portrait list of direct routes to the stock tools. Settings opens the full stock menu. Apps opens the microSD app browser.
 
 ## Firmware base
 
@@ -14,7 +14,7 @@ KineticOS forks [Flipper Zero firmware 1.5.1](https://github.com/flipperdevices/
 
 - On boot and after unlocking, show Read NFC, Read RFID, Remotes, 2FA Key, and Advanced. Back opens the portrait saver.
 - Selecting a reader starts detection and shows the tag technology. Advanced provides the stock reader workflows.
-- Remotes lets you pick a saved remote or a universal device category. Pick a button and press OK to send. Keep the existing IR file format and universal preset database.
+- Remotes lets you pick a saved remote or a universal device category. Pick a button and press OK to send. The existing IR file format and factory presets are preserved. Fans uses the consumer IR database imported from Unleashed. [Pinned Unleashed preset data](https://github.com/DarkFlippers/unleashed-firmware/blob/9c6327764c18fc8376b5941aa8bde79fe681fe8f/applications/main/infrared/resources/infrared/assets/fans.ir)
 - 2FA Key opens the stock USB U2F security key with connection and approval states. Press OK for each host request. Services must support U2F. Existing registrations depend on the original device and its U2F files. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
 - For a third-party portrait port, start with an app you use. Keep its data files and workflow, adapt its views and button mapping, and test return paths and long labels at 64 × 128. Rebuild against SDK 88.2 when imports differ. [Flipper app packaging](https://developer.flipper.net/flipperzero/doxygen/apps_on_sd_card.html)
 
