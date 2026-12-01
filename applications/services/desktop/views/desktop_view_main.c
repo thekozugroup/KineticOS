@@ -72,7 +72,7 @@ static void desktop_main_exit(void* context) {
 
 static void desktop_main_draw_heading(Canvas* canvas) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_icon(canvas, 3, 9, &I_KineticOS_doto_58x11);
+    canvas_draw_icon(canvas, 4, 10, &I_KineticOS_space_mono_56x9);
     canvas_draw_line(canvas, 4, 23, 59, 23);
 }
 
