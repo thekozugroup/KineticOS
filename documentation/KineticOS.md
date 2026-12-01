@@ -18,13 +18,22 @@ Port the full NFC reader, full RFID reader, and IR learning and editing when tho
 
 ## Everyday workflows
 
-- On boot and after unlocking, show Read NFC, Read RFID, Remotes, 2FA Key, and Advanced. Back opens the portrait saver.
-- Selecting a reader starts detection and shows the tag technology. Advanced provides the stock reader workflows.
-- Remotes lets you pick a saved remote or a universal device category. Pick a button and press OK to send. The existing IR file format and factory presets are preserved. Fans uses the consumer IR database imported from Unleashed. [Pinned Unleashed preset data](https://github.com/DarkFlippers/unleashed-firmware/blob/9c6327764c18fc8376b5941aa8bde79fe681fe8f/applications/main/infrared/resources/infrared/assets/fans.ir)
-- 2FA Key opens the stock USB U2F security key with connection and approval states. Press OK for each host request. Services must support U2F. Existing registrations depend on the original device and its U2F files. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
-- For a third-party portrait port, start with an app you use. Keep its data files and workflow, adapt its views and button mapping, and test return paths and long labels at 64 × 128. Rebuild against SDK 88.2 when imports differ. [Flipper app packaging](https://developer.flipper.net/flipperzero/doxygen/apps_on_sd_card.html)
+On boot and after unlocking, the device shows Read NFC, Read RFID, Remotes, 2FA Key, and Advanced. Back opens the portrait saver.
 
-The interface follows the Apple HIG principles of clear labels, visible feedback, and understandable navigation. Start common tasks from the launcher. Use one prompt to explain the current state, keep Back in a predictable position, and show the selected IR function before sending. [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/design-principles/)
+| Intent | First step | Feedback and next action |
+| --- | --- | --- |
+| Identify a tag | Open Read NFC or Read RFID. The reader is ready immediately. | Show the detected technology. Use retry for another tag or Back to leave. Advanced opens the full readers. |
+| Control an appliance | Open Remotes and choose a saved remote or device type. | Name the focused button. OK sends the command. A universal search uses the stock progress view. |
+| Approve a sign-in | Open 2FA Key and connect a USB host. | Wait for a named registration or sign-in prompt. A check confirms that request, and Cancel leaves the flow. |
+| Find a full tool | Open Advanced and choose a tool by name. | Back returns to the menu. A tool's existing views stay available as its portrait version is developed. |
+
+The centered icon shows what OK does. Back or Cancel sits at the right. A right arrow opens the selected item, a check confirms, and circular arrows repeat a scan. Keep text for the result, the focused remote command, and gestures such as holding a button or pressing Back three times. Use the same positions and meanings in each flow. [Apple HIG on buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) · [Apple HIG on icons](https://developer.apple.com/design/human-interface-guidelines/icons)
+
+The existing IR file format and factory presets are preserved. Fans uses the consumer IR database imported from Unleashed. [Pinned Unleashed preset data](https://github.com/DarkFlippers/unleashed-firmware/blob/9c6327764c18fc8376b5941aa8bde79fe681fe8f/applications/main/infrared/resources/infrared/assets/fans.ir)
+
+The security key supports services accepting USB U2F. Existing registrations depend on the original device and its U2F files. [Flipper U2F documentation](https://docs.flipper.net/zero/u2f)
+
+Rebuild third-party apps against SDK 88.2 when their imports differ. [Flipper app packaging](https://developer.flipper.net/flipperzero/doxygen/apps_on_sd_card.html)
 
 ## Rust
 
