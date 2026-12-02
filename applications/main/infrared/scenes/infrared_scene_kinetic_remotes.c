@@ -1,4 +1,5 @@
 #include "../infrared_app_i.h"
+#include "../infrared_remote_draw.h"
 
 static const struct {
     const char* label;
@@ -21,25 +22,25 @@ typedef struct {
 static void infrared_kinetic_remotes_draw(Canvas* canvas, void* model) {
     const size_t selected = *(const size_t*)model;
     canvas_clear(canvas);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 5, 12, "Remotes");
-    canvas_draw_line(canvas, 0, 16, 63, 16);
+    infrared_remote_draw_title(canvas, "Remotes");
 
+    // Kinetic list rows: 60 x 14 at x = 2, 15 px pitch, label at x = 6.
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < COUNT_OF(destinations); ++i) {
-        const int32_t y = 19 + i * 16;
+        const int32_t y = 19 + (int32_t)i * 15;
         if(i == selected) {
-            canvas_draw_rbox(canvas, 3, y, 58, 14, 4);
+            canvas_draw_rbox(canvas, 2, y, 60, 14, 4);
             canvas_set_color(canvas, ColorWhite);
             canvas_draw_icon(canvas, 54, y + 4, &I_ButtonRightSmall_3x5);
         }
-        canvas_draw_str(canvas, 7, y + 10, destinations[i].label);
+        canvas_draw_str_aligned(canvas, 6, y + 7, AlignLeft, AlignCenter, destinations[i].label);
         canvas_set_color(canvas, ColorBlack);
     }
 
-    canvas_draw_line(canvas, 0, 115, 63, 115);
-    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
-    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterCenterX, InfraredRemoteFooterY, &I_KineticActionNext_12x12);
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterRightX, InfraredRemoteFooterY, &I_KineticActionBack_12x12);
 }
 
 static bool infrared_kinetic_remotes_input(InputEvent* event, void* context) {
@@ -50,10 +51,12 @@ static bool infrared_kinetic_remotes_input(InputEvent* event, void* context) {
             hub->view,
             size_t * selected,
             {
-                if(event->key == InputKeyUp && *selected > 0) {
-                    --*selected;
-                } else if(event->key == InputKeyDown && *selected + 1 < COUNT_OF(destinations)) {
-                    ++*selected;
+                // Moving past either end wraps to the other end.
+                const size_t count = COUNT_OF(destinations);
+                if(event->key == InputKeyUp) {
+                    *selected = (*selected + count - 1) % count;
+                } else {
+                    *selected = (*selected + 1) % count;
                 }
             },
             true);

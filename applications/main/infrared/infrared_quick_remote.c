@@ -9,12 +9,18 @@
 #include <strings.h>
 
 #define INFRARED_QUICK_COLUMNS 2U
-#define INFRARED_QUICK_ROWS    3U
-#define INFRARED_QUICK_ROW_H   30U
-#define INFRARED_QUICK_TOP     17U
+#define INFRARED_QUICK_ROWS    ((size_t)InfraredRemoteGridRows)
+#define INFRARED_QUICK_ROW_H   ((size_t)InfraredRemoteRowPitch)
+#define INFRARED_QUICK_TOP     ((size_t)InfraredRemoteGridTop)
 
 #define INFRARED_QUICK_SCROLL_MS    250U
 #define INFRARED_QUICK_SCROLL_DELAY 3U
+
+typedef enum {
+    InfraredQuickRemoteResultNone,
+    InfraredQuickRemoteResultSent,
+    InfraredQuickRemoteResultFailed,
+} InfraredQuickRemoteResult;
 
 typedef struct {
     const InfraredRemote* remote;
@@ -22,7 +28,7 @@ typedef struct {
     size_t first_row;
     size_t title_scroll;
     size_t command_scroll;
-    bool send_failed;
+    InfraredQuickRemoteResult result;
 } InfraredQuickRemoteModel;
 
 typedef struct {
@@ -122,19 +128,17 @@ static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
     const size_t count = infrared_remote_get_signal_count(model->remote);
     const size_t first = model->first_row * INFRARED_QUICK_COLUMNS;
     const size_t row_count = (count + INFRARED_QUICK_COLUMNS - 1) / INFRARED_QUICK_COLUMNS;
-    const uint8_t width = canvas_width(canvas);
-    const uint8_t column_width = width / INFRARED_QUICK_COLUMNS;
-    const uint8_t grid_height =
-        (INFRARED_QUICK_ROWS - 1) * INFRARED_QUICK_ROW_H + InfraredRemoteCellHeight;
-    const uint8_t footer = canvas_height(canvas) - 25;
+    const uint8_t column_width = canvas_width(canvas) / INFRARED_QUICK_COLUMNS;
     const size_t title_scroll = infrared_quick_remote_scroll_offset(model->title_scroll);
     const size_t command_scroll = infrared_quick_remote_scroll_offset(model->command_scroll);
 
     canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
     FuriString* label = furi_string_alloc_set(infrared_remote_get_name(model->remote));
-    elements_scrollable_text_line(canvas, 3, 12, width - 6, label, title_scroll, false);
-    canvas_draw_line(canvas, 0, 15, width - 1, 15);
+    elements_scrollable_text_line(
+        canvas, InfraredRemoteMargin, 12, InfraredRemoteColumn, label, title_scroll, false);
+    infrared_remote_draw_rule(canvas);
 
     canvas_set_bitmap_mode(canvas, true);
     for(size_t i = first; i < MIN(count, first + INFRARED_QUICK_ROWS * INFRARED_QUICK_COLUMNS);
@@ -147,24 +151,35 @@ static void infrared_quick_remote_draw(Canvas* canvas, void* context) {
         infrared_remote_draw_button(canvas, center_x, y, icon, i == model->selected);
     }
     canvas_set_bitmap_mode(canvas, false);
-    if(row_count > INFRARED_QUICK_ROWS) {
-        elements_scrollbar_pos(
-            canvas,
-            width,
-            INFRARED_QUICK_TOP,
-            grid_height,
-            model->selected / INFRARED_QUICK_COLUMNS,
-            row_count);
-    }
 
+    // The focused command is named below the grid, inside the 56 px content column.
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_line(canvas, 0, footer, width - 1, footer);
     furi_string_set(label, infrared_remote_get_signal_name(model->remote, model->selected));
-    elements_scrollable_text_line(canvas, 3, footer + 11, width - 6, label, command_scroll, false);
+    elements_scrollable_text_line(
+        canvas,
+        InfraredRemoteMargin,
+        InfraredRemoteLabelBaseline,
+        InfraredRemoteColumn,
+        label,
+        command_scroll,
+        false);
     furi_string_free(label);
-    if(model->send_failed) canvas_draw_str(canvas, 2, 125, "Failed");
-    canvas_draw_icon(canvas, 26, 116, &I_KineticActionSend_12x12);
-    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+
+    // Left footer slot: a one-word result, otherwise the position in a scrolling grid.
+    const uint8_t slot_baseline = InfraredRemoteFooterY + 9;
+    if(model->result == InfraredQuickRemoteResultSent) {
+        canvas_draw_str(canvas, InfraredRemoteMargin, slot_baseline, "Sent");
+    } else if(model->result == InfraredQuickRemoteResultFailed) {
+        canvas_draw_str(canvas, InfraredRemoteMargin, slot_baseline, "Failed");
+    } else if(row_count > INFRARED_QUICK_ROWS) {
+        char position[24];
+        snprintf(position, sizeof(position), "%zu/%zu", model->selected + 1, count);
+        canvas_draw_str(canvas, InfraredRemoteMargin, slot_baseline, position);
+    }
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterCenterX, InfraredRemoteFooterY, &I_KineticActionSend_12x12);
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterRightX, InfraredRemoteFooterY, &I_KineticActionBack_12x12);
 }
 
 static void infrared_quick_remote_scroll(void* context) {
@@ -238,7 +253,7 @@ static bool infrared_quick_remote_input(InputEvent* event, void* context) {
                 } else if(row >= model->first_row + INFRARED_QUICK_ROWS) {
                     model->first_row = row - INFRARED_QUICK_ROWS + 1;
                 }
-                model->send_failed = false;
+                model->result = InfraredQuickRemoteResultNone;
             },
             true);
         return true;
@@ -252,7 +267,9 @@ static bool infrared_quick_remote_input(InputEvent* event, void* context) {
     with_view_model(
         quick_remote->view,
         InfraredQuickRemoteModel * model,
-        { model->send_failed = !sent; },
+        {
+            model->result = sent ? InfraredQuickRemoteResultSent : InfraredQuickRemoteResultFailed;
+        },
         true);
     return true;
 }
@@ -366,7 +383,7 @@ void infrared_quick_remote_run(InfraredApp* infrared) {
             model->first_row = 0;
             model->title_scroll = 0;
             model->command_scroll = 0;
-            model->send_failed = false;
+            model->result = InfraredQuickRemoteResultNone;
         },
         false);
 

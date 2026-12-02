@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_qr",
+    name="QR Card",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_qr_app",
+    requires=["gui", "storage", "notification"],
+    stack_size=4 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Shows QR codes from /ext/qrcodes and an owner contact card in portrait.",
+    fap_icon="kinetic_qr_10px.png",
+)

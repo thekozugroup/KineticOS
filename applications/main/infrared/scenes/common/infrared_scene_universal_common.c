@@ -28,6 +28,7 @@ static void
 typedef struct {
     const char* title;
     size_t selected;
+    size_t first_row;
     size_t button_count;
     bool ok_down;
     struct {
@@ -38,34 +39,39 @@ typedef struct {
 
 static void infrared_kinetic_preset_draw(Canvas* canvas, void* context) {
     const InfraredKineticPresetModel* model = context;
-    const uint8_t grid_top = 14;
     const uint8_t column_width = canvas_width(canvas) / 2;
-    const uint8_t footer = canvas_height(canvas) - 10;
-    const uint8_t grid_height = footer - grid_top;
-    const uint8_t rows = model->button_count / 2;
-    // Keep the two-row preset close to the stock Projector row pitch.
-    const uint8_t row_pitch = MIN(36, (grid_height + rows / 2) / rows);
-    const uint8_t top =
-        grid_top + (grid_height - (rows - 1) * row_pitch - InfraredRemoteCellHeight) / 2;
+    const size_t rows = (model->button_count + 1) / 2;
+    const size_t first = model->first_row * 2;
+    const size_t last = MIN(model->button_count, first + (size_t)InfraredRemoteGridRows * 2);
 
     canvas_clear(canvas);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 3, 10, model->title);
-    canvas_draw_line(canvas, 0, grid_top - 2, canvas_width(canvas) - 1, grid_top - 2);
+    infrared_remote_draw_title(canvas, model->title);
 
+    // Same grid as saved remotes: three visible rows, scrolling when a preset has more.
     canvas_set_bitmap_mode(canvas, true);
-    for(size_t i = 0; i < model->button_count; ++i) {
+    for(size_t i = first; i < last; ++i) {
         const uint8_t center_x = (i % 2) * column_width + column_width / 2;
-        const uint8_t y = top + (i / 2) * row_pitch;
+        const uint8_t y = InfraredRemoteGridTop + ((i - first) / 2) * InfraredRemoteRowPitch;
         infrared_remote_draw_button(
             canvas, center_x, y, model->buttons[i].icon, i == model->selected);
     }
     canvas_set_bitmap_mode(canvas, false);
 
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_line(canvas, 0, footer, canvas_width(canvas) - 1, footer);
-    canvas_draw_str(canvas, 3, canvas_height(canvas) - 2, model->buttons[model->selected].label);
+    canvas_draw_str(
+        canvas,
+        InfraredRemoteMargin,
+        InfraredRemoteLabelBaseline,
+        model->buttons[model->selected].label);
+    if(rows > InfraredRemoteGridRows) {
+        char position[12];
+        snprintf(position, sizeof(position), "%zu/%zu", model->selected + 1, model->button_count);
+        canvas_draw_str(canvas, InfraredRemoteMargin, InfraredRemoteFooterY + 9, position);
+    }
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterCenterX, InfraredRemoteFooterY, &I_KineticActionSend_12x12);
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterRightX, InfraredRemoteFooterY, &I_KineticActionBack_12x12);
 }
 
 static bool infrared_kinetic_preset_input(InputEvent* event, void* context) {
@@ -96,6 +102,12 @@ static bool infrared_kinetic_preset_input(InputEvent* event, void* context) {
         default:
             break;
         }
+        const size_t row = model->selected / 2;
+        if(row < model->first_row) {
+            model->first_row = row;
+        } else if(row >= model->first_row + InfraredRemoteGridRows) {
+            model->first_row = row - InfraredRemoteGridRows + 1;
+        }
     }
     const size_t selected = model->selected;
     view_commit_model(view, selected != previous);
@@ -122,6 +134,7 @@ static View* infrared_kinetic_preset_alloc(
     InfraredKineticPresetModel* model = view_get_model(view);
     model->title = title;
     model->selected = 0;
+    model->first_row = 0;
     model->button_count = button_count;
     model->ok_down = false;
     for(size_t i = 0; i < button_count; ++i) {

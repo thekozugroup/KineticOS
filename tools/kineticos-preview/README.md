@@ -50,4 +50,4 @@ The local firmware tag is `kineticos-0.1.0` at commit `e9193090`. The final pack
 
 QEMU tested the launcher, reading and retrying virtual NFC and RFID tags, saved remote folders, all five preset screens, deliberate IR sending, and USB U2F user presence, test sign-in, and cancellation. Both PIN and non-PIN unlock returned straight to the launcher during development. Metronome 1.4 and Pomodoro Timer 1.5 ran against SDK 88.2. The offline Chrome preview and Node state tests cover the same navigation.
 
-The SHA-256 of the update archive is `1cb2a77f6dcf1da07e96b84a1310d541babe50a531c581876a12cfa12d5c26bb`. Physical Flipper and microSD testing awaits approval.
+The SHA-256 of the update archive is `d712055eb4c34e556bdc49d4dfaa1bc20d69ceba6a846c4eff320849603778c2`. Physical Flipper and microSD testing awaits approval.

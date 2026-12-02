@@ -44,32 +44,73 @@ static void u2f_view_draw_callback(Canvas* canvas, void* _model) {
     }
 }
 
+#define U2F_KEY_MARGIN       4
+#define U2F_KEY_COLUMN       56
+#define U2F_KEY_CHIP_Y       24
+#define U2F_KEY_CHIP_HEIGHT  15
+#define U2F_KEY_CHIP_PADDING 8
+
+typedef enum {
+    U2fKeyChipNone,
+    U2fKeyChipUsb,
+    U2fKeyChipNoUsb,
+} U2fKeyChip;
+
+static void u2f_view_draw_key_chip(Canvas* canvas, U2fKeyChip chip) {
+    if(chip == U2fKeyChipNone) return;
+
+    // Kinetic status chip: square corners, filled when active, outlined when neutral.
+    const bool filled = chip == U2fKeyChipUsb;
+    const char* label = filled ? "USB" : "No USB";
+    canvas_set_font(canvas, FontSecondary);
+    const int32_t width = MIN(
+        (int32_t)canvas_string_width(canvas, label) + 2 * U2F_KEY_CHIP_PADDING, U2F_KEY_COLUMN);
+    const int32_t x = ((int32_t)canvas_width(canvas) - width) / 2;
+    if(filled) {
+        canvas_draw_box(canvas, x, U2F_KEY_CHIP_Y, width, U2F_KEY_CHIP_HEIGHT);
+        canvas_set_color(canvas, ColorWhite);
+    } else {
+        canvas_draw_frame(canvas, x, U2F_KEY_CHIP_Y, width, U2F_KEY_CHIP_HEIGHT);
+    }
+    canvas_draw_str_aligned(
+        canvas, x + U2F_KEY_CHIP_PADDING, U2F_KEY_CHIP_Y + 4, AlignLeft, AlignTop, label);
+    canvas_set_color(canvas, ColorBlack);
+}
+
 static void u2f_view_draw_security_key(Canvas* canvas, void* _model) {
     const U2fModel* model = _model;
     static const struct {
         const char* line1;
         const char* line2;
+        U2fKeyChip chip;
     } messages[] = {
-        [U2fMsgNotConnected] = {"Connect", "via USB"},
-        [U2fMsgIdle] = {"Ready", NULL},
-        [U2fMsgRegister] = {"Register", "this key?"},
-        [U2fMsgAuth] = {"Approve", "sign-in?"},
-        [U2fMsgSuccess] = {"Approved", NULL},
-        [U2fMsgError] = {"Key data", "error"},
-        [U2fMsgKeyFilesMissing] = {"Key files", "missing"},
-        [U2fMsgUsbLocked] = {"Disconnect", "USB"},
+        [U2fMsgNotConnected] = {"Connect", "via USB", U2fKeyChipNoUsb},
+        [U2fMsgIdle] = {"Ready", NULL, U2fKeyChipUsb},
+        [U2fMsgRegister] = {"Add key", "to site?", U2fKeyChipUsb},
+        [U2fMsgAuth] = {"Approve", "sign-in?", U2fKeyChipUsb},
+        [U2fMsgSuccess] = {"Approved", NULL, U2fKeyChipUsb},
+        [U2fMsgError] = {"Key data", "error", U2fKeyChipNone},
+        [U2fMsgKeyFilesMissing] = {"Key files", "missing", U2fKeyChipNone},
+        [U2fMsgUsbLocked] = {"USB in use", NULL, U2fKeyChipNone},
     };
     const U2fViewMsg message = model->display_msg;
     const char* line2 = messages[message].line2;
     const int32_t center = canvas_width(canvas) / 2;
 
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, center, 12, AlignCenter, AlignTop, "Security Key");
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    const char* title = "Security Key";
+    if(canvas_string_width(canvas, title) > U2F_KEY_COLUMN) title = "2FA Key";
+    canvas_draw_str_aligned(canvas, U2F_KEY_MARGIN, 12, AlignLeft, AlignBottom, title);
+    canvas_draw_line(canvas, U2F_KEY_MARGIN, 15, U2F_KEY_MARGIN + U2F_KEY_COLUMN - 1, 15);
+
+    u2f_view_draw_key_chip(canvas, messages[message].chip);
 
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(
-        canvas, center, line2 ? 54 : 60, AlignCenter, AlignTop, messages[message].line1);
-    canvas_draw_str_aligned(canvas, center, 67, AlignCenter, AlignTop, line2);
+        canvas, center, line2 ? 72 : 78, AlignCenter, AlignTop, messages[message].line1);
+    if(line2) canvas_draw_str_aligned(canvas, center, 85, AlignCenter, AlignTop, line2);
 
     const bool prompt = message == U2fMsgRegister || message == U2fMsgAuth;
     if(prompt) {

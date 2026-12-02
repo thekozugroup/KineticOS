@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_clock",
+    name="Clock",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_clock_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait clock with date, 12h/24h override, and a stopwatch with laps.",
+    fap_icon="kinetic_clock_10px.png",
+)
