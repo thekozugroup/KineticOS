@@ -69,4 +69,7 @@ typedef enum {
     DesktopGlobalApiUnlock,
     DesktopGlobalSaveSettings,
     DesktopGlobalReloadSettings,
+
+    // Home screen item launch: DesktopMainEventOpenHomeItem + DesktopHomeItemId
+    DesktopMainEventOpenHomeItem = 0x1000,
 } DesktopEvent;

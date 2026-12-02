@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_timer",
+    name="Timer",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_timer_app",
+    requires=["gui", "notification"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait countdown timer with alarm, and a metronome with a four-beat measure.",
+    fap_icon="kinetic_timer_10px.png",
+)

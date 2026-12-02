@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_macros",
+    name="Macros",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_macros_app",
+    requires=["gui", "storage"],
+    stack_size=3 * 1024,
+    fap_category="USB",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait USB shortcut pad: media keys, lock, copy and paste, one press at a time.",
+    fap_icon="kinetic_macros_10px.png",
+)

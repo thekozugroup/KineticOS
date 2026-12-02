@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_totp",
+    name="2FA Codes",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_totp_app",
+    requires=["gui", "storage"],
+    stack_size=4 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait RFC 6238 time-based one-time codes from tokens.txt on the SD card.",
+    fap_icon="kinetic_totp_10px.png",
+)

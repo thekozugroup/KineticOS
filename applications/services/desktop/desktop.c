@@ -237,6 +237,9 @@ static void desktop_apply_settings(Desktop* desktop) {
     view_port_enabled_set(desktop->dummy_mode_icon_viewport, desktop->settings.dummy_mode);
     desktop_main_set_dummy_mode_state(desktop->main_view, desktop->settings.dummy_mode);
     desktop_main_set_lock_screen_state(desktop->main_view, desktop->settings.lock_screen_enabled);
+    desktop_settings_sanitize_home(&desktop->settings);
+    desktop_main_set_home_config(
+        desktop->main_view, desktop->settings.home_order, desktop->settings.home_visible_mask);
     animation_manager_set_dummy_mode_state(
         desktop->animation_manager, desktop->settings.dummy_mode);
 
@@ -381,6 +384,9 @@ static Desktop* desktop_alloc(void) {
 
     // Keep the lock screen until settings say otherwise, so a missing SD card never skips the PIN
     desktop->settings.lock_screen_enabled = true;
+    desktop_settings_reset_home(&desktop->settings);
+    desktop_main_set_home_config(
+        desktop->main_view, desktop->settings.home_order, desktop->settings.home_visible_mask);
 
     furi_record_create(RECORD_DESKTOP, desktop);
 

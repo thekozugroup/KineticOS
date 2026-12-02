@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_detector",
+    name="Field Scan",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_detector_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_category="NFC",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait detector for nearby 13.56 MHz NFC and 125 kHz RFID reader fields.",
+    fap_icon="kinetic_detector_10px.png",
+)

@@ -4,6 +4,7 @@
 #include <locale/locale.h>
 
 #include "desktop_view_main.h"
+#include "../desktop_settings.h"
 
 struct DesktopMainView {
     View* view;
@@ -17,6 +18,13 @@ struct DesktopMainView {
 
 #define DESKTOP_MAIN_VIEW_POWEROFF_TIMEOUT 5000
 
+// Portrait launcher list geometry, see documentation/UI-Kit.md
+#define DESKTOP_LAUNCHER_ROWS        (5)
+#define DESKTOP_LAUNCHER_ROW_Y       (22)
+#define DESKTOP_LAUNCHER_ROW_PITCH   (16)
+#define DESKTOP_LAUNCHER_LABEL_X     (8)
+#define DESKTOP_LAUNCHER_LABEL_WIDTH (51)
+
 typedef enum {
     DesktopLauncherPageHome,
     DesktopLauncherPageSaver,
@@ -25,23 +33,18 @@ typedef enum {
 
 typedef struct {
     size_t selected;
+    size_t scroll;
     size_t advanced_selected;
     DesktopLauncherPage page;
     uint16_t clock_stamp;
+    uint8_t items[DESKTOP_HOME_ITEM_COUNT];
+    size_t item_count;
 } DesktopLauncherModel;
 
 typedef struct {
     const char* label;
     DesktopEvent event;
 } DesktopLauncherItem;
-
-static const DesktopLauncherItem launcher_items[] = {
-    {"Read NFC", DesktopMainEventReadNfc},
-    {"Read RFID", DesktopMainEventReadRfid},
-    {"Remotes", DesktopMainEventOpenRemotes},
-    {"2FA Key", DesktopMainEventOpenSecurityKey},
-    {"Advanced", DesktopMainEventOpenLegacyDesktop},
-};
 
 static const DesktopLauncherItem advanced_items[] = {
     {"NFC", DesktopMainEventOpenStockNfc},
@@ -154,26 +157,61 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     }
 
     desktop_main_draw_heading(canvas);
-    canvas_set_font(canvas, FontPrimary);
-    for(size_t i = 0; i < COUNT_OF(launcher_items); i++) {
-        const int32_t y = 26 + (int32_t)i * 16;
+    for(size_t row = 0; row < DESKTOP_LAUNCHER_ROWS; row++) {
+        const size_t i = model->scroll + row;
+        if(i >= model->item_count) break;
+        const DesktopHomeItemInfo* info = desktop_settings_home_item(model->items[i]);
+        if(!info) continue;
+
+        const int32_t y = DESKTOP_LAUNCHER_ROW_Y + (int32_t)row * DESKTOP_LAUNCHER_ROW_PITCH;
         canvas_set_color(canvas, ColorBlack);
         if(i == model->selected) {
             canvas_draw_rbox(canvas, 3, y, 58, 15, 4);
             canvas_set_color(canvas, ColorWhite);
         }
-        canvas_draw_str_aligned(canvas, 8, y + 7, AlignLeft, AlignCenter, launcher_items[i].label);
+        // Fall back to the body font for labels wider than the row budget
+        canvas_set_font(canvas, FontPrimary);
+        if(canvas_string_width(canvas, info->label) > DESKTOP_LAUNCHER_LABEL_WIDTH) {
+            canvas_set_font(canvas, FontSecondary);
+        }
+        canvas_draw_str_aligned(
+            canvas, DESKTOP_LAUNCHER_LABEL_X, y + 7, AlignLeft, AlignCenter, info->label);
     }
 
-    const bool advanced = launcher_items[model->selected].event ==
-                          DesktopMainEventOpenLegacyDesktop;
+    const bool advanced = model->selected < model->item_count &&
+                          model->items[model->selected] == DesktopHomeItemAdvanced;
     canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
     if(advanced) {
-        canvas_set_font(canvas, FontSecondary);
         canvas_draw_str_aligned(canvas, 32, 114, AlignCenter, AlignBottom, "Hold OK Stock");
+    }
+    if(model->item_count > DESKTOP_LAUNCHER_ROWS) {
+        char position[8];
+        snprintf(
+            position,
+            sizeof(position),
+            "%u/%u",
+            (unsigned)((model->selected + 1) % 100),
+            (unsigned)(model->item_count % 100));
+        canvas_draw_str(canvas, 4, 126, position);
     }
     canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
     canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+}
+
+// Keep the focused home row inside the visible window
+static void desktop_main_launcher_follow(DesktopLauncherModel* model) {
+    if(model->item_count <= DESKTOP_LAUNCHER_ROWS) {
+        model->scroll = 0;
+        return;
+    }
+    if(model->selected < model->scroll) {
+        model->scroll = model->selected;
+    } else if(model->selected >= model->scroll + DESKTOP_LAUNCHER_ROWS) {
+        model->scroll = model->selected - (DESKTOP_LAUNCHER_ROWS - 1);
+    }
+    const size_t max_scroll = model->item_count - DESKTOP_LAUNCHER_ROWS;
+    if(model->scroll > max_scroll) model->scroll = max_scroll;
 }
 
 static bool desktop_main_launcher_input(InputEvent* event, void* context) {
@@ -192,10 +230,21 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
 
     DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
     const bool advanced = model->page == DesktopLauncherPageAdvanced;
-    const DesktopLauncherItem* items = advanced ? advanced_items : launcher_items;
-    const size_t count = advanced ? COUNT_OF(advanced_items) : COUNT_OF(launcher_items);
+    const size_t count = advanced ? COUNT_OF(advanced_items) : model->item_count;
     size_t* selected = advanced ? &model->advanced_selected : &model->selected;
-    const DesktopEvent action = items[*selected].event;
+    if(count == 0) {
+        view_commit_model(main_view->launcher_view, false);
+        return true;
+    }
+    if(*selected >= count) *selected = 0;
+    DesktopEvent action;
+    if(advanced) {
+        action = advanced_items[*selected].event;
+    } else if(model->items[*selected] == DesktopHomeItemAdvanced) {
+        action = DesktopMainEventOpenLegacyDesktop;
+    } else {
+        action = (DesktopEvent)(DesktopMainEventOpenHomeItem + model->items[*selected]);
+    }
     bool update = false;
     bool dispatch = false;
     if(model->page == DesktopLauncherPageSaver) {
@@ -215,6 +264,7 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
     } else if(event->key == InputKeyDown || (short_press && event->key == InputKeyUp)) {
         const size_t step = event->key == InputKeyUp ? count - 1 : 1;
         *selected = (*selected + step) % count;
+        desktop_main_launcher_follow(model);
         update = true;
     } else if(event->key == InputKeyOk) {
         if(action == DesktopMainEventOpenLegacyDesktop) {
@@ -256,7 +306,49 @@ View* desktop_main_get_launcher_view(DesktopMainView* main_view) {
 
 void desktop_main_reset_launcher(DesktopMainView* main_view) {
     DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
-    *model = (DesktopLauncherModel){0};
+    model->selected = 0;
+    model->scroll = 0;
+    model->advanced_selected = 0;
+    model->page = DesktopLauncherPageHome;
+    model->clock_stamp = 0;
+    view_commit_model(main_view->launcher_view, true);
+}
+
+void desktop_main_set_home_config(
+    DesktopMainView* main_view,
+    const uint8_t* home_order,
+    uint32_t home_visible_mask) {
+    furi_assert(main_view);
+    furi_assert(home_order);
+
+    DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
+    const uint8_t previous = model->selected < model->item_count ? model->items[model->selected] :
+                                                                   DesktopHomeItemNumber;
+
+    bool seen[DESKTOP_HOME_ITEM_COUNT] = {false};
+    size_t count = 0;
+    for(size_t i = 0; i < DESKTOP_HOME_ITEM_COUNT; i++) {
+        const uint8_t id = home_order[i];
+        if(id >= DESKTOP_HOME_ITEM_COUNT || seen[id]) continue;
+        seen[id] = true;
+        if(home_visible_mask & DESKTOP_HOME_ITEM_BIT(id)) {
+            model->items[count++] = id;
+        }
+    }
+    if(count == 0) {
+        model->items[count++] = DesktopHomeItemAdvanced;
+    }
+    model->item_count = count;
+
+    // Keep focus on the same item when it is still shown
+    model->selected = 0;
+    for(size_t i = 0; i < count; i++) {
+        if(model->items[i] == previous) {
+            model->selected = i;
+            break;
+        }
+    }
+    desktop_main_launcher_follow(model);
     view_commit_model(main_view->launcher_view, true);
 }
 

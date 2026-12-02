@@ -76,6 +76,13 @@ static void desktop_scene_main_start_favorite(Desktop* desktop, FavoriteApp* app
     }
 }
 
+static void desktop_scene_main_open_home_item(Desktop* desktop, uint32_t id) {
+    const DesktopHomeItemInfo* info = desktop_settings_home_item(id);
+    if(info && info->app) {
+        loader_start_detached_with_gui_error(desktop->loader, info->app, info->args);
+    }
+}
+
 void desktop_scene_main_callback(DesktopEvent event, void* context) {
     Desktop* desktop = (Desktop*)context;
     if(desktop->in_transition) return;
@@ -258,6 +265,12 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
             break;
 
         default:
+            if(event.event >= (uint32_t)DesktopMainEventOpenHomeItem &&
+               event.event < (uint32_t)DesktopMainEventOpenHomeItem + DESKTOP_HOME_ITEM_COUNT) {
+                desktop_scene_main_open_home_item(
+                    desktop, event.event - (uint32_t)DesktopMainEventOpenHomeItem);
+                consumed = true;
+            }
             break;
         }
     }

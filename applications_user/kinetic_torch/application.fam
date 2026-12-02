@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_torch",
+    name="Torch",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_torch_app",
+    requires=["gui", "notification"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait torch: backlight and pin A7 light with strobe and SOS, tone finder, and RGB marker LED.",
+    fap_icon="kinetic_torch_10px.png",
+)
