@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_rf",
+    name="Signal Lock",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_rf_app",
+    requires=["gui", "storage", "notification"],
+    stack_size=4 * 1024,
+    fap_category="Sub-GHz",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait RF scanner, signal isolator, multi-protocol decoder, saver, and emulator with optional sonic audio.",
+    fap_icon="kinetic_rf_10px.png",
+)

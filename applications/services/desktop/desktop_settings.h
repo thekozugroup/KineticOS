@@ -38,10 +38,11 @@ typedef enum {
     DesktopHomeItemFindMy,
     DesktopHomeItemBeacon,
     DesktopHomeItemAdvanced,
+    DesktopHomeItemSignalLock,
     DesktopHomeItemNumber,
 } DesktopHomeItemId;
 
-#define DESKTOP_HOME_ITEM_COUNT    (14)
+#define DESKTOP_HOME_ITEM_COUNT    (15)
 #define DESKTOP_HOME_ITEM_ALL_MASK ((uint32_t)((1UL << DESKTOP_HOME_ITEM_COUNT) - 1UL))
 #define DESKTOP_HOME_ITEM_BIT(id)  ((uint32_t)(1UL << (uint32_t)(id)))
 

@@ -59,6 +59,7 @@ static const DesktopHomeItemInfo desktop_home_items[DESKTOP_HOME_ITEM_COUNT] = {
     [DesktopHomeItemFindMy] = {"Find My", EXT_PATH("apps/Bluetooth/findmyflipper.fap"), NULL},
     [DesktopHomeItemBeacon] = {"BLE Beacon", EXT_PATH("apps/Bluetooth/blebeacon.fap"), NULL},
     [DesktopHomeItemAdvanced] = {"Advanced", NULL, NULL},
+    [DesktopHomeItemSignalLock] = {"Signal Lock", EXT_PATH("apps/Sub-GHz/kinetic_rf.fap"), NULL},
 };
 
 // Default order: visible items first, then hidden ones the user can turn on
@@ -68,6 +69,7 @@ static const uint8_t desktop_home_default_order[DESKTOP_HOME_ITEM_COUNT] = {
     DesktopHomeItemRemotes,
     DesktopHomeItemSecurityKey,
     DesktopHomeItemDetector,
+    DesktopHomeItemSignalLock,
     DesktopHomeItemTorch,
     DesktopHomeItemTimer,
     DesktopHomeItemAdvanced,
@@ -85,6 +87,7 @@ static const uint8_t desktop_home_default_order[DESKTOP_HOME_ITEM_COUNT] = {
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemRemotes) |                                             \
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemSecurityKey) |                                         \
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemDetector) |                                            \
+     DESKTOP_HOME_ITEM_BIT(DesktopHomeItemSignalLock) |                                          \
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemTorch) | DESKTOP_HOME_ITEM_BIT(DesktopHomeItemTimer) | \
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemAdvanced))
 
