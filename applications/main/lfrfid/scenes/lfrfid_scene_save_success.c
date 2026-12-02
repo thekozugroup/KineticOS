@@ -7,6 +7,12 @@ void lfrfid_scene_save_success_on_enter(void* context) {
     // Clear state of data enter scene
     scene_manager_set_scene_state(app->scene_manager, LfRfidSceneSaveData, 0);
 
+    if(app->kinetic_ui) {
+        // KineticOS: portrait check card, no dolphin
+        lfrfid_kinetic_show_done(app, "Saved");
+        return;
+    }
+
     popup_set_icon(popup, 36, 5, &I_DolphinSaved_92x58);
     popup_set_header(popup, "Saved", 15, 19, AlignLeft, AlignBottom);
     popup_set_context(popup, app);
@@ -22,8 +28,14 @@ bool lfrfid_scene_save_success_on_event(void* context, SceneManagerEvent event) 
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeBack || event.type == SceneManagerEventTypeCustom) {
-        // Always return to SceneSelectKey from here
-        scene_manager_search_and_switch_to_another_scene(app->scene_manager, LfRfidSceneSelectKey);
+        if(app->kinetic_read) {
+            // KineticOS: back to the portrait Saved list
+            lfrfid_kinetic_return_to_saved(app);
+        } else {
+            // Always return to SceneSelectKey from here
+            scene_manager_search_and_switch_to_another_scene(
+                app->scene_manager, LfRfidSceneSelectKey);
+        }
         consumed = true;
     }
 
@@ -34,4 +46,5 @@ void lfrfid_scene_save_success_on_exit(void* context) {
     LfRfid* app = context;
 
     popup_reset(app->popup);
+    lfrfid_kinetic_status_reset(app->kinetic_status);
 }

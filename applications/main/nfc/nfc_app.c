@@ -125,6 +125,22 @@ NfcApp* nfc_app_alloc(void) {
         NfcViewDetectReader,
         detect_reader_get_view(instance->detect_reader));
 
+    // KineticOS portrait status screen: scan, read, write, emulate and result cards.
+    instance->kinetic_read = false;
+    instance->kinetic_status = kinetic_status_alloc();
+    view_dispatcher_add_view(
+        instance->view_dispatcher,
+        NfcViewKineticStatus,
+        kinetic_status_get_view(instance->kinetic_status));
+
+    // KineticOS portrait hub and saved cards list
+    instance->kinetic_emulate = false;
+    instance->kinetic_list = kinetic_list_alloc();
+    view_dispatcher_add_view(
+        instance->view_dispatcher,
+        NfcViewKineticList,
+        kinetic_list_get_view(instance->kinetic_list));
+
     instance->iso14443_3a_edit_data = iso14443_3a_alloc();
     instance->file_path = furi_string_alloc_set(NFC_APP_FOLDER);
     instance->file_name = furi_string_alloc();
@@ -192,6 +208,12 @@ void nfc_app_free(NfcApp* instance) {
     // Detect reader
     view_dispatcher_remove_view(instance->view_dispatcher, NfcViewDetectReader);
     detect_reader_free(instance->detect_reader);
+
+    // KineticOS portrait status screen and list
+    view_dispatcher_remove_view(instance->view_dispatcher, NfcViewKineticStatus);
+    kinetic_status_free(instance->kinetic_status);
+    view_dispatcher_remove_view(instance->view_dispatcher, NfcViewKineticList);
+    kinetic_list_free(instance->kinetic_list);
 
     // View Dispatcher
     view_dispatcher_free(instance->view_dispatcher);
@@ -481,6 +503,48 @@ static void nfc_show_initial_scene_for_device(NfcApp* nfc) {
     scene_manager_next_scene(nfc->scene_manager, scene);
 }
 
+void nfc_kinetic_status_input_callback(void* context, InputKey key) {
+    NfcApp* nfc = context;
+    uint32_t event = NfcCustomEventKineticOk;
+    if(key == InputKeyLeft) {
+        event = NfcCustomEventKineticLeft;
+    } else if(key == InputKeyRight) {
+        event = NfcCustomEventKineticRight;
+    }
+    view_dispatcher_send_custom_event(nfc->view_dispatcher, event);
+}
+
+static void nfc_kinetic_result_timeout_callback(void* context) {
+    NfcApp* nfc = context;
+    view_dispatcher_send_custom_event(nfc->view_dispatcher, NfcCustomEventViewExit);
+}
+
+void nfc_kinetic_show_result(NfcApp* nfc, const char* title, const char* detail) {
+    KineticStatus* status = nfc->kinetic_status;
+    kinetic_status_reset(status);
+    kinetic_status_set_title(status, title);
+    kinetic_status_set_icon(status, &I_KineticTagCheck_24x24);
+    kinetic_status_set_detail(status, detail);
+    kinetic_status_set_timeout(status, 1500, nfc_kinetic_result_timeout_callback, nfc);
+    view_dispatcher_switch_to_view(nfc->view_dispatcher, NfcViewKineticStatus);
+}
+
+void nfc_kinetic_show_writing(NfcApp* nfc, const char* title, bool card_found, const char* hint) {
+    KineticStatus* status = nfc->kinetic_status;
+    kinetic_status_reset(status);
+    kinetic_status_set_title(status, title);
+    kinetic_status_set_icon(status, &I_KineticTagCard_24x24);
+    if(card_found) {
+        kinetic_status_set_chip(status, "Found", true);
+        kinetic_status_set_text(status, "Don't move");
+    } else {
+        kinetic_status_set_detail(status, hint);
+    }
+    kinetic_status_set_animation(status, KineticStatusAnimationPulse);
+    kinetic_status_set_footer(status, NULL, &I_KineticActionCancel_12x12);
+    view_dispatcher_switch_to_view(nfc->view_dispatcher, NfcViewKineticStatus);
+}
+
 void nfc_app_run_external(NfcApp* nfc, const char* app_path) {
     furi_assert(nfc);
     furi_assert(app_path);
@@ -510,7 +574,10 @@ int32_t nfc_app(void* p) {
     if(args && strcmp(args, "kinetic-read") == 0) {
         view_dispatcher_attach_to_gui(
             nfc->view_dispatcher, nfc->gui, ViewDispatcherTypeFullscreen);
-        scene_manager_next_scene(nfc->scene_manager, NfcSceneKineticRead);
+        // Start stays at the stack root so stock scenes that return to it still work;
+        // in this mode it forwards straight to the portrait reader.
+        nfc->kinetic_read = true;
+        scene_manager_next_scene(nfc->scene_manager, NfcSceneStart);
     } else if(args && strlen(args)) {
         if(sscanf(args, "RPC %p", &nfc->rpc_ctx) == 1) {
             rpc_system_app_set_callback(nfc->rpc_ctx, nfc_app_rpc_command_callback, nfc);

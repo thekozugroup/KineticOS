@@ -59,6 +59,18 @@ static void home_screen_draw(Canvas* canvas, void* context) {
             canvas_draw_line(canvas, 8, y + 4, 6, y + 6);
         }
         canvas_draw_str(canvas, 15, y + 9, info->label);
+
+        // Position of the focused item, right aligned clear of the scrollbar
+        if(i == model->selected) {
+            char position[8];
+            snprintf(
+                position,
+                sizeof(position),
+                "%u/%u",
+                (unsigned)(i + 1),
+                (unsigned)DESKTOP_HOME_ITEM_COUNT);
+            canvas_draw_str_aligned(canvas, 120, y + 9, AlignRight, AlignBottom, position);
+        }
     }
 
     canvas_set_color(canvas, ColorBlack);

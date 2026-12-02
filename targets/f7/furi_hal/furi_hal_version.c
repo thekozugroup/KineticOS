@@ -90,7 +90,18 @@ typedef struct {
 
 static FuriHalVersion furi_hal_version = {0};
 
+// KineticOS: software override of the OTP device name. OTP is only read, never written.
+// Must fit FURI_HAL_VERSION_NAME_LENGTH (8) characters.
+#define KINETIC_DEVICE_NAME "Kinetic"
+_Static_assert(
+    sizeof(KINETIC_DEVICE_NAME) <= FURI_HAL_VERSION_ARRAY_NAME_LENGTH,
+    "KINETIC_DEVICE_NAME is too long");
+
 static void furi_hal_version_set_name(const char* name) {
+    // Ignore the name programmed into OTP (or its absence) and always use the KineticOS name
+    UNUSED(name);
+    name = KINETIC_DEVICE_NAME;
+
     if(name != NULL) {
         strlcpy(furi_hal_version.name, name, FURI_HAL_VERSION_ARRAY_NAME_LENGTH);
         snprintf(

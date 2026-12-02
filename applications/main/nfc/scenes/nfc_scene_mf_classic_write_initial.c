@@ -64,6 +64,15 @@ static void nfc_scene_mf_classic_write_initial_setup_view(NfcApp* instance) {
     uint32_t state =
         scene_manager_get_scene_state(instance->scene_manager, NfcSceneMfClassicWriteInitial);
 
+    if(instance->kinetic_read) {
+        nfc_kinetic_show_writing(
+            instance,
+            "Writing",
+            state != NfcSceneMfClassicWriteInitialStateCardSearch,
+            "Hold the\nsource card");
+        return;
+    }
+
     if(state == NfcSceneMfClassicWriteInitialStateCardSearch) {
         popup_set_header(instance->popup, "Writing", 95, 20, AlignCenter, AlignCenter);
         popup_set_text(
@@ -143,6 +152,7 @@ void nfc_scene_mf_classic_write_initial_on_exit(void* context) {
         NfcSceneMfClassicWriteInitialStateCardSearch);
     // Clear view
     popup_reset(instance->popup);
+    if(instance->kinetic_read) kinetic_status_reset(instance->kinetic_status);
 
     nfc_blink_stop(instance);
 }

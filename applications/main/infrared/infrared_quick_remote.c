@@ -3,7 +3,6 @@
 
 #include <furi.h>
 #include <gui/elements.h>
-#include <gui/modules/file_browser.h>
 #include <math.h>
 #include <string.h>
 #include <strings.h>
@@ -36,10 +35,32 @@ typedef struct {
     View* view;
 } InfraredQuickRemote;
 
+// Kinetic portrait Saved list: 5 rows of 58 x 15 pills from y = 22 at a 16 px pitch.
+#define INFRARED_SAVED_MAX     64U
+#define INFRARED_SAVED_ROWS    5U
+#define INFRARED_SAVED_TOP     22
+#define INFRARED_SAVED_PITCH   16
+#define INFRARED_SAVED_ROW_H   15
+#define INFRARED_SAVED_LABEL_X 6
+#define INFRARED_SAVED_LABEL_W 51U
+
 typedef struct {
-    ViewDispatcher* dispatcher;
-    bool selected;
-} InfraredQuickRemotePicker;
+    FuriString* names[INFRARED_SAVED_MAX];
+    size_t count;
+} InfraredSavedRemotes;
+
+typedef struct {
+    const InfraredSavedRemotes* saved;
+    size_t selected;
+    size_t first;
+} InfraredSavedRemotesModel;
+
+typedef struct {
+    InfraredApp* infrared;
+    View* view;
+    const InfraredSavedRemotes* saved;
+    bool chosen;
+} InfraredSavedRemotesList;
 
 static const Icon* infrared_quick_remote_icon(const char* name) {
     static const struct {
@@ -274,97 +295,202 @@ static bool infrared_quick_remote_input(InputEvent* event, void* context) {
     return true;
 }
 
-static bool infrared_quick_remote_find_only_saved(InfraredApp* infrared) {
-    File* directory = storage_file_alloc(infrared->storage);
-    bool found = false;
-    if(storage_dir_open(directory, INFRARED_APP_FOLDER)) {
-        FileInfo info;
-        char name[256];
-        while(storage_dir_read(directory, &info, name, sizeof(name))) {
-            if(file_info_is_dir(&info)) {
-                // Universal remote resources are separate from saved remotes.
-                if(strcasecmp(name, "assets") == 0) continue;
-                found = false;
-                break;
-            }
-            const char* extension = strrchr(name, '.');
-            if(!extension || strcasecmp(extension, INFRARED_APP_EXTENSION) != 0) continue;
-            if(found) {
-                found = false;
-                break;
-            }
-            furi_string_printf(infrared->file_path, "%s/%s", INFRARED_APP_FOLDER, name);
-            found = true;
-        }
-    }
-    storage_dir_close(directory);
-    storage_file_free(directory);
-    return found;
-}
-
 static uint32_t infrared_quick_remote_back(void* context) {
     UNUSED(context);
     return VIEW_NONE;
 }
 
-static void infrared_quick_remote_file_selected(void* context) {
-    InfraredQuickRemotePicker* picker = context;
-    picker->selected = true;
-    view_dispatcher_switch_to_view(picker->dispatcher, VIEW_NONE);
+static int infrared_saved_remotes_compare(const FuriString* name, const char* other) {
+    const int order = strcasecmp(furi_string_get_cstr(name), other);
+    return order ? order : strcmp(furi_string_get_cstr(name), other);
 }
 
-static bool infrared_quick_remote_browse(InfraredApp* infrared) {
-    ViewDispatcher* dispatcher = infrared->view_dispatcher;
-    InfraredQuickRemotePicker picker = {.dispatcher = dispatcher};
-    FileBrowser* browser = file_browser_alloc(infrared->file_path);
-    View* view = file_browser_get_view(browser);
-    view_set_orientation(view, ViewOrientationVertical);
-    view_set_previous_callback(view, infrared_quick_remote_back);
-    file_browser_configure(
-        browser, INFRARED_APP_EXTENSION, INFRARED_APP_FOLDER, true, true, &I_ir_10px, true);
-    file_browser_set_callback(browser, infrared_quick_remote_file_selected, &picker);
+// Lists saved remotes by name only: no folders, dotfiles, or file extensions reach the UI.
+static void infrared_saved_remotes_scan(InfraredApp* infrared, InfraredSavedRemotes* saved) {
+    const size_t extension_length = strlen(INFRARED_APP_EXTENSION);
+    File* directory = storage_file_alloc(infrared->storage);
+    if(storage_dir_open(directory, INFRARED_APP_FOLDER)) {
+        FileInfo info;
+        char name[256];
+        while(saved->count < INFRARED_SAVED_MAX &&
+              storage_dir_read(directory, &info, name, sizeof(name))) {
+            if(file_info_is_dir(&info) || name[0] == '.') continue;
+            const size_t length = strlen(name);
+            if(length <= extension_length ||
+               strcasecmp(name + length - extension_length, INFRARED_APP_EXTENSION) != 0) {
+                continue;
+            }
+            name[length - extension_length] = '\0';
 
-    view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
-    file_browser_start(browser, infrared->file_path);
+            size_t index = saved->count;
+            while(index > 0 && infrared_saved_remotes_compare(saved->names[index - 1], name) > 0) {
+                saved->names[index] = saved->names[index - 1];
+                --index;
+            }
+            saved->names[index] = furi_string_alloc_set(name);
+            ++saved->count;
+        }
+    }
+    storage_dir_close(directory);
+    storage_file_free(directory);
+}
+
+static void infrared_saved_remotes_draw(Canvas* canvas, void* context) {
+    const InfraredSavedRemotesModel* model = context;
+    const InfraredSavedRemotes* saved = model->saved;
+    canvas_clear(canvas);
+    infrared_remote_draw_title(canvas, "Saved");
+
+    if(saved->count == 0) {
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(canvas, 32, 48, AlignCenter, AlignBottom, "No remotes");
+        canvas_set_font(canvas, FontSecondary);
+        elements_multiline_text_aligned(
+            canvas, 32, 58, AlignCenter, AlignTop, "Learn one in\nSignal Lock");
+        canvas_draw_icon(
+            canvas, InfraredRemoteFooterRightX, InfraredRemoteFooterY, &I_KineticActionBack_12x12);
+        return;
+    }
+
+    FuriString* label = furi_string_alloc();
+    const size_t last = MIN(saved->count, model->first + INFRARED_SAVED_ROWS);
+    for(size_t i = model->first; i < last; ++i) {
+        const int32_t y = INFRARED_SAVED_TOP + (int32_t)(i - model->first) * INFRARED_SAVED_PITCH;
+        if(i == model->selected) {
+            canvas_draw_rbox(canvas, 3, y, 58, INFRARED_SAVED_ROW_H, 4);
+            canvas_set_color(canvas, ColorWhite);
+        }
+        furi_string_set(label, saved->names[i]);
+        canvas_set_font(canvas, FontPrimary);
+        if(canvas_string_width(canvas, furi_string_get_cstr(label)) > INFRARED_SAVED_LABEL_W) {
+            canvas_set_font(canvas, FontSecondary);
+            elements_string_fit_width(canvas, label, INFRARED_SAVED_LABEL_W);
+        }
+        canvas_draw_str_aligned(
+            canvas,
+            INFRARED_SAVED_LABEL_X,
+            y + INFRARED_SAVED_ROW_H / 2,
+            AlignLeft,
+            AlignCenter,
+            furi_string_get_cstr(label));
+        canvas_set_color(canvas, ColorBlack);
+    }
+    furi_string_free(label);
+
+    if(saved->count > INFRARED_SAVED_ROWS) {
+        // Subtle 2 px thumb beside the rows, plus the position in the left footer slot.
+        const size_t track = INFRARED_SAVED_ROWS * INFRARED_SAVED_PITCH - 1;
+        const size_t thumb = MAX(track * INFRARED_SAVED_ROWS / saved->count, (size_t)6);
+        const size_t offset =
+            (track - thumb) * model->first / (saved->count - INFRARED_SAVED_ROWS);
+        canvas_draw_box(canvas, 62, INFRARED_SAVED_TOP + offset, 2, thumb);
+
+        char position[12];
+        snprintf(position, sizeof(position), "%zu/%zu", model->selected + 1, saved->count);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str(canvas, InfraredRemoteMargin, InfraredRemoteFooterY + 9, position);
+    }
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterCenterX, InfraredRemoteFooterY, &I_KineticActionNext_12x12);
+    canvas_draw_icon(
+        canvas, InfraredRemoteFooterRightX, InfraredRemoteFooterY, &I_KineticActionBack_12x12);
+}
+
+static bool infrared_saved_remotes_input(InputEvent* event, void* context) {
+    InfraredSavedRemotesList* list = context;
+    const size_t count = list->saved->count;
+    if((event->type == InputTypeShort || event->type == InputTypeRepeat) &&
+       (event->key == InputKeyUp || event->key == InputKeyDown)) {
+        if(count == 0) return true;
+        with_view_model(
+            list->view,
+            InfraredSavedRemotesModel * model,
+            {
+                // Moving past either end wraps to the other end.
+                if(event->key == InputKeyUp) {
+                    model->selected = (model->selected + count - 1) % count;
+                } else {
+                    model->selected = (model->selected + 1) % count;
+                }
+                if(model->selected < model->first) {
+                    model->first = model->selected;
+                } else if(model->selected >= model->first + INFRARED_SAVED_ROWS) {
+                    model->first = model->selected - INFRARED_SAVED_ROWS + 1;
+                }
+            },
+            true);
+        return true;
+    }
+    if(event->key != InputKeyOk || event->type != InputTypeShort) return false;
+    if(count == 0) return true;
+
+    size_t selected;
+    with_view_model(
+        list->view, InfraredSavedRemotesModel * model, { selected = model->selected; }, false);
+    furi_string_printf(
+        list->infrared->file_path,
+        "%s/%s%s",
+        INFRARED_APP_FOLDER,
+        furi_string_get_cstr(list->saved->names[selected]),
+        INFRARED_APP_EXTENSION);
+    list->chosen = true;
+    view_dispatcher_switch_to_view(list->infrared->view_dispatcher, VIEW_NONE);
+    return true;
+}
+
+// Shows the Saved list until a remote is chosen (true) or Back leaves it (false).
+static bool infrared_saved_remotes_pick(InfraredSavedRemotesList* list) {
+    ViewDispatcher* dispatcher = list->infrared->view_dispatcher;
+    list->chosen = false;
+    view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, list->view);
     view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
     view_dispatcher_run(dispatcher);
     view_dispatcher_remove_view(dispatcher, InfraredViewQuickRemote);
-    file_browser_stop(browser);
-    file_browser_free(browser);
-
-    return picker.selected;
+    return list->chosen;
 }
 
-static bool infrared_quick_remote_pick(InfraredApp* infrared) {
-    bool selected = infrared_quick_remote_find_only_saved(infrared);
-    if(!selected) furi_string_set(infrared->file_path, INFRARED_APP_FOLDER);
-    while(storage_sd_status(infrared->storage) == FSE_OK) {
-        FileInfo info;
-        if(storage_common_stat(infrared->storage, INFRARED_APP_FOLDER, &info) != FSE_OK ||
-           !file_info_is_dir(&info)) {
-            infrared_show_error_message(infrared, "No saved\nremotes");
-            return false;
-        }
-        if(!selected && !infrared_quick_remote_browse(infrared)) return false;
-        selected = false;
-        InfraredErrorCode error =
-            infrared_remote_load(infrared->remote, furi_string_get_cstr(infrared->file_path));
-        if(INFRARED_ERROR_PRESENT(error)) {
-            infrared_show_error_message(infrared, "Cannot open\nremote file");
-        } else if(infrared_remote_get_signal_count(infrared->remote) == 0) {
-            infrared_show_error_message(infrared, "Remote has\nno commands");
-        } else {
-            return true;
-        }
+static bool infrared_quick_remote_load(InfraredApp* infrared) {
+    InfraredErrorCode error =
+        infrared_remote_load(infrared->remote, furi_string_get_cstr(infrared->file_path));
+    if(INFRARED_ERROR_PRESENT(error)) {
+        infrared_show_error_message(infrared, "Cannot open\nremote file");
+    } else if(infrared_remote_get_signal_count(infrared->remote) == 0) {
+        infrared_show_error_message(infrared, "Remote has\nno commands");
+    } else {
+        return true;
     }
-    infrared_show_error_message(infrared, "SD card\nunavailable");
     return false;
 }
 
 void infrared_quick_remote_run(InfraredApp* infrared) {
     ViewDispatcher* dispatcher = infrared->view_dispatcher;
     view_dispatcher_attach_to_gui(dispatcher, infrared->gui, ViewDispatcherTypeFullscreen);
-    if(!infrared_quick_remote_pick(infrared)) return;
+    if(storage_sd_status(infrared->storage) != FSE_OK) {
+        infrared_show_error_message(infrared, "SD card\nunavailable");
+        return;
+    }
+
+    InfraredSavedRemotes* saved = malloc(sizeof(InfraredSavedRemotes));
+    saved->count = 0;
+    infrared_saved_remotes_scan(infrared, saved);
+
+    View* list_view = view_alloc();
+    InfraredSavedRemotesList list = {.infrared = infrared, .view = list_view, .saved = saved};
+    view_set_context(list_view, &list);
+    view_set_orientation(list_view, ViewOrientationVertical);
+    view_set_draw_callback(list_view, infrared_saved_remotes_draw);
+    view_set_input_callback(list_view, infrared_saved_remotes_input);
+    view_set_previous_callback(list_view, infrared_quick_remote_back);
+    view_allocate_model(list_view, ViewModelTypeLocking, sizeof(InfraredSavedRemotesModel));
+    with_view_model(
+        list_view,
+        InfraredSavedRemotesModel * model,
+        {
+            model->saved = saved;
+            model->selected = 0;
+            model->first = 0;
+        },
+        false);
 
     View* view = view_alloc();
     InfraredQuickRemote quick_remote = {.infrared = infrared, .view = view};
@@ -374,29 +500,40 @@ void infrared_quick_remote_run(InfraredApp* infrared) {
     view_set_input_callback(view, infrared_quick_remote_input);
     view_set_previous_callback(view, infrared_quick_remote_back);
     view_allocate_model(view, ViewModelTypeLocking, sizeof(InfraredQuickRemoteModel));
-    with_view_model(
-        view,
-        InfraredQuickRemoteModel * model,
-        {
-            model->remote = infrared->remote;
-            model->selected = 0;
-            model->first_row = 0;
-            model->title_scroll = 0;
-            model->command_scroll = 0;
-            model->result = InfraredQuickRemoteResultNone;
-        },
-        false);
-
-    view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
-    view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
     FuriEventLoopTimer* scroll_timer = furi_event_loop_timer_alloc(
         view_dispatcher_get_event_loop(dispatcher),
         infrared_quick_remote_scroll,
         FuriEventLoopTimerTypePeriodic,
         view);
-    furi_event_loop_timer_start(scroll_timer, furi_ms_to_ticks(INFRARED_QUICK_SCROLL_MS));
-    view_dispatcher_run(dispatcher);
+
+    // Back from the button grid returns to the Saved list; Back from the list leaves.
+    while(infrared_saved_remotes_pick(&list)) {
+        if(!infrared_quick_remote_load(infrared)) continue;
+        with_view_model(
+            view,
+            InfraredQuickRemoteModel * model,
+            {
+                model->remote = infrared->remote;
+                model->selected = 0;
+                model->first_row = 0;
+                model->title_scroll = 0;
+                model->command_scroll = 0;
+                model->result = InfraredQuickRemoteResultNone;
+            },
+            false);
+        view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
+        view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
+        furi_event_loop_timer_start(scroll_timer, furi_ms_to_ticks(INFRARED_QUICK_SCROLL_MS));
+        view_dispatcher_run(dispatcher);
+        furi_event_loop_timer_stop(scroll_timer);
+        view_dispatcher_remove_view(dispatcher, InfraredViewQuickRemote);
+    }
+
     furi_event_loop_timer_free(scroll_timer);
-    view_dispatcher_remove_view(dispatcher, InfraredViewQuickRemote);
     view_free(view);
+    view_free(list_view);
+    for(size_t i = 0; i < saved->count; ++i) {
+        furi_string_free(saved->names[i]);
+    }
+    free(saved);
 }

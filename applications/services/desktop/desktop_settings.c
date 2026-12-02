@@ -45,8 +45,8 @@ static_assert(DesktopHomeItemNumber == DESKTOP_HOME_ITEM_COUNT, "Home item count
 static_assert(DESKTOP_HOME_ITEM_COUNT <= 32, "home_visible_mask holds 32 items");
 
 static const DesktopHomeItemInfo desktop_home_items[DESKTOP_HOME_ITEM_COUNT] = {
-    [DesktopHomeItemReadNfc] = {"Read NFC", "NFC", "kinetic-read"},
-    [DesktopHomeItemReadRfid] = {"Read RFID", "125 kHz RFID", "kinetic-read"},
+    [DesktopHomeItemReadNfc] = {"NFC", "NFC", "kinetic-read"},
+    [DesktopHomeItemReadRfid] = {"RFID", "125 kHz RFID", "kinetic-read"},
     [DesktopHomeItemRemotes] = {"Remotes", "Infrared", "kinetic-remotes"},
     [DesktopHomeItemSecurityKey] = {"2FA Key", "U2F", "kinetic-key"},
     [DesktopHomeItemDetector] = {"Field Scan", EXT_PATH("apps/NFC/kinetic_detector.fap"), NULL},
@@ -62,16 +62,17 @@ static const DesktopHomeItemInfo desktop_home_items[DESKTOP_HOME_ITEM_COUNT] = {
     [DesktopHomeItemSignalLock] = {"Signal Lock", EXT_PATH("apps/Sub-GHz/kinetic_rf.fap"), NULL},
 };
 
-// Default order: visible items first, then hidden ones the user can turn on
+// Default order: the five most used tools fill the first screen, then the rest of
+// the visible items, then hidden ones the user can turn on
 static const uint8_t desktop_home_default_order[DESKTOP_HOME_ITEM_COUNT] = {
     DesktopHomeItemReadNfc,
     DesktopHomeItemReadRfid,
-    DesktopHomeItemRemotes,
-    DesktopHomeItemSecurityKey,
-    DesktopHomeItemDetector,
     DesktopHomeItemSignalLock,
+    DesktopHomeItemRemotes,
     DesktopHomeItemTorch,
     DesktopHomeItemTimer,
+    DesktopHomeItemDetector,
+    DesktopHomeItemSecurityKey,
     DesktopHomeItemAdvanced,
     DesktopHomeItemTotp,
     DesktopHomeItemMacros,

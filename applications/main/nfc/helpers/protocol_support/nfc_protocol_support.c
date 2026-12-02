@@ -108,9 +108,10 @@ static bool nfc_protocol_support_scene_info_on_event(NfcApp* instance, SceneMana
         // If the card could not be parsed, return to the respective menu
         if(!scene_manager_get_scene_state(instance->scene_manager, NfcSceneSupportedCard)) {
             const uint32_t scenes[] = {NfcSceneSavedMenu, NfcSceneReadMenu};
-            scene_manager_search_and_switch_to_previous_scene_one_of(
+            consumed = scene_manager_search_and_switch_to_previous_scene_one_of(
                 instance->scene_manager, scenes, COUNT_OF(scenes));
-            consumed = true;
+            // KineticOS Card Found opens Info directly; with no menu below, Back pops to it.
+            if(!instance->kinetic_read) consumed = true;
         }
     }
 
@@ -144,16 +145,31 @@ static void nfc_protocol_support_scene_more_info_on_exit(NfcApp* instance) {
 }
 
 // SceneRead
-static void nfc_protocol_support_scene_read_on_enter(NfcApp* instance) {
-    popup_set_header(instance->popup, "Don't move", 85, 27, AlignCenter, AlignTop);
-    popup_set_icon(instance->popup, 12, 23, &A_Loading_24);
+static void nfc_protocol_support_scene_read_show_kinetic(NfcApp* instance) {
+    // Portrait "Reading" screen while the same poller runs below.
+    KineticStatus* status = instance->kinetic_status;
+    kinetic_status_reset(status);
+    kinetic_status_set_title(status, "Reading");
+    kinetic_status_set_chip(status, "Found", true);
+    kinetic_status_set_icon(status, &I_KineticTagCard_24x24);
+    kinetic_status_set_text(status, "Don't move");
+    kinetic_status_set_detail(status, "Keep the card\non the back");
+    kinetic_status_set_animation(status, KineticStatusAnimationPulse);
+    kinetic_status_set_footer(status, NULL, &I_KineticActionCancel_12x12);
+    view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticStatus);
+}
 
-    view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewPopup);
+static void nfc_protocol_support_scene_read_on_enter(NfcApp* instance) {
+    if(instance->kinetic_read) {
+        nfc_protocol_support_scene_read_show_kinetic(instance);
+    } else {
+        popup_set_header(instance->popup, "Don't move", 85, 27, AlignCenter, AlignTop);
+        popup_set_icon(instance->popup, 12, 23, &A_Loading_24);
+        view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewPopup);
+    }
 
     const NfcProtocol protocol = nfc_detected_protocols_get_selected(instance->detected_protocols);
     instance->poller = nfc_poller_alloc(instance->nfc, protocol);
-
-    view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewPopup);
     //nfc_supported_cards_load_cache(instance->nfc_supported_cards);
 
     // Start poller with the appropriate callback
@@ -194,6 +210,10 @@ static bool nfc_protocol_support_scene_read_on_event(NfcApp* instance, SceneMana
             if(scene_manager_has_previous_scene(instance->scene_manager, NfcSceneDetect)) {
                 scene_manager_search_and_switch_to_previous_scene(
                     instance->scene_manager, NfcSceneDetect);
+            } else if(scene_manager_has_previous_scene(
+                          instance->scene_manager, NfcSceneKineticRead)) {
+                scene_manager_search_and_switch_to_previous_scene(
+                    instance->scene_manager, NfcSceneKineticRead);
             }
             consumed = true;
         } else if(event.event == NfcCustomEventCardDetected) {
@@ -204,9 +224,16 @@ static bool nfc_protocol_support_scene_read_on_event(NfcApp* instance, SceneMana
     } else if(event.type == SceneManagerEventTypeBack) {
         nfc_poller_stop(instance->poller);
         nfc_poller_free(instance->poller);
-        static const uint32_t possible_scenes[] = {NfcSceneSelectProtocol, NfcSceneStart};
-        scene_manager_search_and_switch_to_previous_scene_one_of(
-            instance->scene_manager, possible_scenes, COUNT_OF(possible_scenes));
+        if(instance->kinetic_read &&
+           scene_manager_has_previous_scene(instance->scene_manager, NfcSceneKineticRead)) {
+            // Cancel goes back to the portrait reader, which scans again.
+            scene_manager_search_and_switch_to_previous_scene(
+                instance->scene_manager, NfcSceneKineticRead);
+        } else {
+            static const uint32_t possible_scenes[] = {NfcSceneSelectProtocol, NfcSceneStart};
+            scene_manager_search_and_switch_to_previous_scene_one_of(
+                instance->scene_manager, possible_scenes, COUNT_OF(possible_scenes));
+        }
         consumed = true;
     }
 
@@ -215,6 +242,7 @@ static bool nfc_protocol_support_scene_read_on_event(NfcApp* instance, SceneMana
 
 static void nfc_protocol_support_scene_read_on_exit(NfcApp* instance) {
     popup_reset(instance->popup);
+    if(instance->kinetic_read) kinetic_status_reset(instance->kinetic_status);
 
     nfc_blink_stop(instance);
 }
@@ -309,7 +337,123 @@ static void nfc_protocol_support_scene_read_saved_menu_on_exit(NfcApp* instance)
 }
 
 // SceneReadSuccess
+// KineticOS portrait Card Found menu. Row 0 names the card type and opens its info (the
+// parsed card view when a supported-card plugin recognised it, so no data is hidden).
+typedef enum {
+    NfcKineticFoundActionInfo,
+    NfcKineticFoundActionEmulate,
+    NfcKineticFoundActionSave,
+    NfcKineticFoundActionMore,
+    NfcKineticFoundActionRetry,
+    NfcKineticFoundActionCount,
+} NfcKineticFoundAction;
+
+static struct {
+    uint8_t actions[NfcKineticFoundActionCount];
+    size_t count;
+    bool parsed;
+} nfc_kinetic_found;
+
+static void nfc_protocol_support_kinetic_list_callback(void* context, uint32_t index) {
+    NfcApp* instance = context;
+    view_dispatcher_send_custom_event(instance->view_dispatcher, index);
+}
+
+static void nfc_protocol_support_kinetic_found_add(
+    NfcApp* instance,
+    const char* label,
+    NfcKineticFoundAction action) {
+    if(nfc_kinetic_found.count >= NfcKineticFoundActionCount) return;
+    if(kinetic_list_add_item(instance->kinetic_list, label)) {
+        nfc_kinetic_found.actions[nfc_kinetic_found.count++] = action;
+    }
+}
+
+static void nfc_protocol_support_scene_read_success_kinetic_enter(NfcApp* instance) {
+    const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
+    KineticList* list = instance->kinetic_list;
+
+    FuriString* temp_str = furi_string_alloc();
+    nfc_kinetic_found.parsed =
+        nfc_supported_cards_parse(instance->nfc_supported_cards, instance->nfc_device, temp_str);
+    nfc_kinetic_found.count = 0;
+
+    furi_string_set(temp_str, nfc_device_get_name(instance->nfc_device, NfcDeviceNameTypeShort));
+    furi_string_replace_str(temp_str, "Mifare", "MIFARE");
+
+    kinetic_list_reset(list);
+    kinetic_list_set_title(list, "Found");
+    nfc_protocol_support_kinetic_found_add(
+        instance, furi_string_get_cstr(temp_str), NfcKineticFoundActionInfo);
+    if(nfc_protocol_support_has_feature(
+           protocol, NfcProtocolFeatureEmulateFull | NfcProtocolFeatureEmulateUid)) {
+        nfc_protocol_support_kinetic_found_add(instance, "Emulate", NfcKineticFoundActionEmulate);
+    }
+    nfc_protocol_support_kinetic_found_add(instance, "Save", NfcKineticFoundActionSave);
+    nfc_protocol_support_kinetic_found_add(instance, "More", NfcKineticFoundActionMore);
+    nfc_protocol_support_kinetic_found_add(instance, "Retry", NfcKineticFoundActionRetry);
+    furi_string_free(temp_str);
+
+    // Scene state holds the focused row + 1; 0 focuses the first action after the name.
+    const uint32_t state =
+        scene_manager_get_scene_state(instance->scene_manager, NfcSceneReadSuccess);
+    kinetic_list_set_selected(list, state ? state - 1 : 1);
+    kinetic_list_set_callback(list, nfc_protocol_support_kinetic_list_callback, instance);
+
+    notification_message_block(instance->notifications, &sequence_set_green_255);
+    view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticList);
+}
+
+static bool nfc_protocol_support_scene_read_success_kinetic_event(
+    NfcApp* instance,
+    SceneManagerEvent event) {
+    bool consumed = false;
+
+    if(event.type == SceneManagerEventTypeCustom && event.event < nfc_kinetic_found.count) {
+        scene_manager_set_scene_state(
+            instance->scene_manager, NfcSceneReadSuccess, event.event + 1);
+        const uint8_t action = nfc_kinetic_found.actions[event.event];
+
+        if(action == NfcKineticFoundActionInfo) {
+            if(nfc_kinetic_found.parsed) {
+                scene_manager_next_scene(instance->scene_manager, NfcSceneSupportedCard);
+            } else {
+                // Info's Back returns here when no Saved/Read menu is below it.
+                scene_manager_set_scene_state(
+                    instance->scene_manager, NfcSceneSupportedCard, false);
+                scene_manager_next_scene(instance->scene_manager, NfcSceneInfo);
+            }
+        } else if(action == NfcKineticFoundActionEmulate) {
+            dolphin_deed(DolphinDeedNfcEmulate);
+            scene_manager_next_scene(instance->scene_manager, NfcSceneEmulate);
+        } else if(action == NfcKineticFoundActionSave) {
+            scene_manager_next_scene(instance->scene_manager, NfcSceneSaveName);
+        } else if(action == NfcKineticFoundActionMore) {
+            scene_manager_next_scene(instance->scene_manager, NfcSceneReadMenu);
+        } else if(scene_manager_has_previous_scene(instance->scene_manager, NfcSceneKineticRead)) {
+            // Retry: scan again on the portrait reader.
+            scene_manager_set_scene_state(instance->scene_manager, NfcSceneReadSuccess, 0);
+            scene_manager_search_and_switch_to_previous_scene(
+                instance->scene_manager, NfcSceneKineticRead);
+        } else {
+            scene_manager_next_scene(instance->scene_manager, NfcSceneRetryConfirm);
+        }
+        consumed = true;
+    } else if(event.type == SceneManagerEventTypeBack) {
+        scene_manager_set_scene_state(instance->scene_manager, NfcSceneReadSuccess, 0);
+        scene_manager_next_scene(instance->scene_manager, NfcSceneExitConfirm);
+        consumed = true;
+    }
+
+    return consumed;
+}
+
 static void nfc_protocol_support_scene_read_success_on_enter(NfcApp* instance) {
+    if(instance->kinetic_read) {
+        nfc_protocol_support_scene_read_success_kinetic_enter(instance);
+        return;
+    }
+
     Widget* widget = instance->widget;
 
     FuriString* temp_str = furi_string_alloc();
@@ -334,6 +478,10 @@ static void nfc_protocol_support_scene_read_success_on_enter(NfcApp* instance) {
 
 static bool
     nfc_protocol_support_scene_read_success_on_event(NfcApp* instance, SceneManagerEvent event) {
+    if(instance->kinetic_read) {
+        return nfc_protocol_support_scene_read_success_kinetic_event(instance, event);
+    }
+
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
@@ -357,9 +505,16 @@ static bool
 static void nfc_protocol_support_scene_read_success_on_exit(NfcApp* instance) {
     notification_message_block(instance->notifications, &sequence_reset_green);
     widget_reset(instance->widget);
+    if(instance->kinetic_read) {
+        kinetic_list_set_callback(instance->kinetic_list, NULL, NULL);
+        kinetic_list_reset(instance->kinetic_list);
+    }
 }
 
 // SceneSavedMenu
+// KineticOS-only item. Protocol items start at SubmenuIndexCommonMax and stay well below it.
+#define SubmenuIndexKineticIcon (50)
+
 static void nfc_protocol_support_scene_saved_menu_on_enter(NfcApp* instance) {
     const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
 
@@ -401,6 +556,15 @@ static void nfc_protocol_support_scene_saved_menu_on_enter(NfcApp* instance) {
             submenu,
             "Restore to Original State",
             SubmenuIndexCommonRestore,
+            nfc_protocol_support_common_submenu_callback,
+            instance);
+    }
+
+    if(instance->kinetic_read) {
+        submenu_add_item(
+            submenu,
+            "Icon",
+            SubmenuIndexKineticIcon,
             nfc_protocol_support_common_submenu_callback,
             instance);
     }
@@ -459,6 +623,9 @@ static bool
         } else if(event.event == SubmenuIndexCommonEdit) {
             scene_manager_next_scene(instance->scene_manager, NfcSceneSetUid);
             consumed = true;
+        } else if(event.event == SubmenuIndexKineticIcon) {
+            scene_manager_next_scene(instance->scene_manager, NfcSceneKineticIcon);
+            consumed = true;
         } else {
             const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
             consumed = nfc_protocol_support[protocol]->scene_saved_menu.on_event(instance, event);
@@ -514,12 +681,24 @@ static bool
 
     if(event.type == SceneManagerEventTypeCustom) {
         if(event.event == NfcCustomEventTextInputDone) {
+            FuriString* old_name = furi_string_alloc_set(instance->file_name);
             if(!furi_string_empty(instance->file_name)) {
                 nfc_delete(instance);
             }
             furi_string_set(instance->file_name, instance->text_store);
 
-            if(nfc_save(instance)) {
+            const bool saved = nfc_save(instance);
+            if(saved && !furi_string_empty(old_name) &&
+               furi_string_cmp(old_name, instance->file_name) != 0) {
+                // The KineticOS card icon follows the card to its new name.
+                nfc_kinetic_icon_rename(
+                    instance->storage,
+                    furi_string_get_cstr(old_name),
+                    furi_string_get_cstr(instance->file_name));
+            }
+            furi_string_free(old_name);
+
+            if(saved) {
                 scene_manager_next_scene(instance->scene_manager, NfcSceneSaveSuccess);
                 dolphin_deed(
                     scene_manager_has_previous_scene(instance->scene_manager, NfcSceneSetType) ?
@@ -563,6 +742,60 @@ enum {
     NfcSceneEmulateStateTextBox, /**< TextBox view is displayed. */
 };
 
+// KineticOS portrait emulation: the user's card icon with signal arcs, no dolphin.
+// Left/Right pick the icon for a saved card; the choice is written on exit.
+static KineticCardIcon nfc_kinetic_emulate_saved_icon;
+
+static void nfc_protocol_support_scene_emulate_kinetic_setup(NfcApp* instance) {
+    const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
+    const bool uid_only = nfc_protocol_support_has_feature(protocol, NfcProtocolFeatureEmulateUid);
+    const bool saved = !furi_string_empty(instance->file_name);
+    KineticStatus* status = instance->kinetic_status;
+
+    FuriString* temp_str = furi_string_alloc();
+
+    kinetic_status_reset(status);
+    kinetic_status_set_title(status, uid_only ? "UID" : "Emulate");
+    kinetic_status_set_chip(status, "Active", true);
+
+    nfc_kinetic_emulate_saved_icon =
+        saved ?
+            nfc_kinetic_icon_load(instance->storage, furi_string_get_cstr(instance->file_name)) :
+            KineticCardIconCard;
+    kinetic_status_set_card_icon(status, nfc_kinetic_emulate_saved_icon);
+
+    if(saved) {
+        kinetic_status_set_text(status, furi_string_get_cstr(instance->file_name));
+        furi_string_set(
+            temp_str, nfc_device_get_name(instance->nfc_device, NfcDeviceNameTypeShort));
+        furi_string_replace_str(temp_str, "Mifare", "MIFARE");
+        kinetic_status_set_detail(status, furi_string_get_cstr(temp_str));
+        kinetic_status_set_picker(status, true);
+    } else {
+        kinetic_status_set_text(status, "Unsaved");
+        if(uid_only) {
+            // UID split after four bytes so each line fits the 56 px column.
+            size_t uid_len;
+            const uint8_t* uid = nfc_device_get_uid(instance->nfc_device, &uid_len);
+            for(size_t i = 0; i < uid_len; ++i) {
+                furi_string_cat_printf(
+                    temp_str, "%02X%s", uid[i], (i + 1 == uid_len) ? "" : (i == 3 ? "\n" : " "));
+            }
+        } else {
+            furi_string_set(
+                temp_str, nfc_device_get_name(instance->nfc_device, NfcDeviceNameTypeShort));
+            furi_string_replace_str(temp_str, "Mifare", "MIFARE");
+        }
+        kinetic_status_set_detail(status, furi_string_get_cstr(temp_str));
+    }
+
+    kinetic_status_set_animation(status, KineticStatusAnimationSignal);
+    kinetic_status_set_footer(status, NULL, &I_KineticActionCancel_12x12);
+    kinetic_status_set_input_callback(status, nfc_kinetic_status_input_callback, instance);
+
+    furi_string_free(temp_str);
+}
+
 static void nfc_protocol_support_scene_emulate_on_enter(NfcApp* instance) {
     Widget* widget = instance->widget;
     TextBox* text_box = instance->text_box;
@@ -570,9 +803,15 @@ static void nfc_protocol_support_scene_emulate_on_enter(NfcApp* instance) {
     FuriString* temp_str = furi_string_alloc();
     const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
 
-    widget_add_icon_element(widget, 0, 3, &I_NFC_dolphin_emulation_51x64);
+    if(instance->kinetic_read) {
+        nfc_protocol_support_scene_emulate_kinetic_setup(instance);
+    } else {
+        widget_add_icon_element(widget, 0, 3, &I_NFC_dolphin_emulation_51x64);
+    }
 
-    if(nfc_protocol_support_has_feature(protocol, NfcProtocolFeatureEmulateUid)) {
+    if(instance->kinetic_read) {
+        // Portrait screen already set up above.
+    } else if(nfc_protocol_support_has_feature(protocol, NfcProtocolFeatureEmulateUid)) {
         widget_add_string_element(
             widget, 90, 26, AlignCenter, AlignCenter, FontPrimary, "Emulating UID");
 
@@ -599,8 +838,10 @@ static void nfc_protocol_support_scene_emulate_on_enter(NfcApp* instance) {
         }
     }
 
-    widget_add_text_box_element(
-        widget, 50, 33, 78, 31, AlignCenter, AlignTop, furi_string_get_cstr(temp_str), false);
+    if(!instance->kinetic_read) {
+        widget_add_text_box_element(
+            widget, 50, 33, 78, 31, AlignCenter, AlignTop, furi_string_get_cstr(temp_str), false);
+    }
 
     furi_string_free(temp_str);
 
@@ -614,12 +855,67 @@ static void nfc_protocol_support_scene_emulate_on_enter(NfcApp* instance) {
     scene_manager_set_scene_state(
         instance->scene_manager, NfcSceneEmulate, NfcSceneEmulateStateWidget);
 
-    view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewWidget);
+    view_dispatcher_switch_to_view(
+        instance->view_dispatcher, instance->kinetic_read ? NfcViewKineticStatus : NfcViewWidget);
     nfc_blink_emulate_start(instance);
 }
 
 static bool
+    nfc_protocol_support_scene_emulate_kinetic_event(NfcApp* instance, SceneManagerEvent event) {
+    bool consumed = false;
+    KineticStatus* status = instance->kinetic_status;
+    const uint32_t state = scene_manager_get_scene_state(instance->scene_manager, NfcSceneEmulate);
+
+    if(event.type == SceneManagerEventTypeCustom) {
+        if(event.event == NfcCustomEventListenerUpdate) {
+            if(furi_string_size(instance->text_box_store) && state == NfcSceneEmulateStateWidget) {
+                // Reader data arrived: OK now opens the log.
+                kinetic_status_set_hint(status, "OK Log");
+                kinetic_status_set_footer(
+                    status, &I_KineticActionNext_12x12, &I_KineticActionCancel_12x12);
+                scene_manager_set_scene_state(
+                    instance->scene_manager, NfcSceneEmulate, NfcSceneEmulateStateWidgetLog);
+            }
+            text_box_set_text(instance->text_box, furi_string_get_cstr(instance->text_box_store));
+            consumed = true;
+        } else if(event.event == NfcCustomEventKineticOk) {
+            if(state == NfcSceneEmulateStateWidgetLog) {
+                view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewTextBox);
+                scene_manager_set_scene_state(
+                    instance->scene_manager, NfcSceneEmulate, NfcSceneEmulateStateTextBox);
+            }
+            consumed = true;
+        } else if(
+            event.event == NfcCustomEventKineticLeft ||
+            event.event == NfcCustomEventKineticRight) {
+            if(!furi_string_empty(instance->file_name)) {
+                KineticCardIcon icon = kinetic_status_get_card_icon(status);
+                icon = (event.event == NfcCustomEventKineticRight) ?
+                           (KineticCardIcon)((icon + 1) % KineticCardIconCount) :
+                           (KineticCardIcon)((icon + KineticCardIconCount - 1) %
+                                             KineticCardIconCount);
+                kinetic_status_set_card_icon(status, icon);
+            }
+            consumed = true;
+        }
+    } else if(event.type == SceneManagerEventTypeBack) {
+        if(state == NfcSceneEmulateStateTextBox) {
+            view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticStatus);
+            scene_manager_set_scene_state(
+                instance->scene_manager, NfcSceneEmulate, NfcSceneEmulateStateWidgetLog);
+            consumed = true;
+        }
+    }
+
+    return consumed;
+}
+
+static bool
     nfc_protocol_support_scene_emulate_on_event(NfcApp* instance, SceneManagerEvent event) {
+    if(instance->kinetic_read) {
+        return nfc_protocol_support_scene_emulate_kinetic_event(instance, event);
+    }
+
     bool consumed = false;
 
     const uint32_t state = scene_manager_get_scene_state(instance->scene_manager, NfcSceneEmulate);
@@ -679,6 +975,16 @@ static void nfc_protocol_support_scene_emulate_stop_listener(NfcApp* instance) {
 
 static void nfc_protocol_support_scene_emulate_on_exit(NfcApp* instance) {
     nfc_protocol_support_scene_emulate_stop_listener(instance);
+
+    if(instance->kinetic_read) {
+        // Save the icon picked with Left/Right, once, after the listener has stopped.
+        const KineticCardIcon icon = kinetic_status_get_card_icon(instance->kinetic_status);
+        if(!furi_string_empty(instance->file_name) && icon != nfc_kinetic_emulate_saved_icon) {
+            nfc_kinetic_icon_save(
+                instance->storage, furi_string_get_cstr(instance->file_name), icon);
+        }
+        kinetic_status_reset(instance->kinetic_status);
+    }
 
     // Clear view
     widget_reset(instance->widget);

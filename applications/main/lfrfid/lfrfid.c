@@ -33,6 +33,11 @@ static void rpc_command_callback(const RpcAppSystemEvent* event, void* context) 
     }
 }
 
+static void lfrfid_read_open_saved_callback(void* context) {
+    LfRfid* app = context;
+    view_dispatcher_send_custom_event(app->view_dispatcher, LfRfidEventReadOpenSaved);
+}
+
 static LfRfid* lfrfid_alloc(void) {
     LfRfid* lfrfid = malloc(sizeof(LfRfid));
 
@@ -50,6 +55,11 @@ static LfRfid* lfrfid_alloc(void) {
     lfrfid->old_key_data = (uint8_t*)malloc(size);
 
     lfrfid->lfworker = lfrfid_worker_alloc(lfrfid->dict);
+
+    lfrfid->kinetic_read = false;
+    lfrfid->kinetic_ui = false;
+    lfrfid->kinetic_saved_mode = LfRfidKineticSavedModeBrowse;
+    lfrfid->kinetic_icon = LfRfidKineticIconCard;
 
     lfrfid->view_dispatcher = view_dispatcher_alloc();
     lfrfid->scene_manager = scene_manager_alloc(&lfrfid_scene_handlers, lfrfid);
@@ -100,6 +110,20 @@ static LfRfid* lfrfid_alloc(void) {
     view_dispatcher_add_view(
         lfrfid->view_dispatcher, LfRfidViewRead, lfrfid_view_read_get_view(lfrfid->read_view));
 
+    // KineticOS portrait list (RFID hub, Saved tags, tag actions)
+    lfrfid->kinetic_list = lfrfid_kinetic_list_alloc();
+    view_dispatcher_add_view(
+        lfrfid->view_dispatcher,
+        LfRfidViewKineticList,
+        lfrfid_kinetic_list_get_view(lfrfid->kinetic_list));
+
+    // KineticOS portrait status screens (Emulate, Write, Card Found, Icon, confirmations)
+    lfrfid->kinetic_status = lfrfid_kinetic_status_alloc();
+    view_dispatcher_add_view(
+        lfrfid->view_dispatcher,
+        LfRfidViewKineticStatus,
+        lfrfid_kinetic_status_get_view(lfrfid->kinetic_status));
+
     return lfrfid;
 } //-V773
 
@@ -149,6 +173,14 @@ static void lfrfid_free(LfRfid* lfrfid) {
     view_dispatcher_remove_view(lfrfid->view_dispatcher, LfRfidViewRead);
     lfrfid_view_read_free(lfrfid->read_view);
 
+    // KineticOS portrait list
+    view_dispatcher_remove_view(lfrfid->view_dispatcher, LfRfidViewKineticList);
+    lfrfid_kinetic_list_free(lfrfid->kinetic_list);
+
+    // KineticOS portrait status
+    view_dispatcher_remove_view(lfrfid->view_dispatcher, LfRfidViewKineticStatus);
+    lfrfid_kinetic_status_free(lfrfid->kinetic_status);
+
     // View Dispatcher
     view_dispatcher_free(lfrfid->view_dispatcher);
 
@@ -173,16 +205,19 @@ int32_t lfrfid_app(void* p) {
     LfRfid* app = lfrfid_alloc();
     char* args = p;
     app->kinetic_read = args && strcmp(args, "kinetic-read") == 0;
+    app->kinetic_ui = app->kinetic_read;
 
     lfrfid_make_app_folder(app);
 
     if(app->kinetic_read) {
         app->read_type = LFRFIDWorkerReadTypeAuto;
         view_set_orientation(lfrfid_view_read_get_view(app->read_view), ViewOrientationVertical);
-        view_set_orientation(widget_get_view(app->widget), ViewOrientationVertical);
-        view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
-        scene_manager_next_scene(app->scene_manager, LfRfidSceneRead);
-        dolphin_deed(DolphinDeedRfidRead);
+        // Portrait applies to the read view only; Widget scenes stay stock landscape.
+        lfrfid_view_read_set_ok_callback(app->read_view, lfrfid_read_open_saved_callback, app);
+        view_dispatcher_attach_to_gui(
+            app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
+        // Portrait RFID hub: Read, Saved, Emulate, Write, Add
+        scene_manager_next_scene(app->scene_manager, LfRfidSceneKineticHub);
     } else if(args && strlen(args)) {
         uint32_t rpc_ctx_ptr = 0;
         if(sscanf(args, "RPC %lX", &rpc_ctx_ptr) == 1) {
@@ -195,6 +230,8 @@ int32_t lfrfid_app(void* p) {
             dolphin_deed(DolphinDeedRfidEmulate);
         } else {
             furi_string_set(app->file_path, args);
+            // A tag opened from a file goes straight to the portrait Emulate screen
+            app->kinetic_ui = true;
             if(lfrfid_load_key_data(app, app->file_path, true)) {
                 view_dispatcher_attach_to_gui(
                     app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
@@ -236,6 +273,11 @@ bool lfrfid_save_key(LfRfid* app) {
         LFRFID_APP_FILENAME_EXTENSION);
 
     result = lfrfid_save_key_data(app, app->file_path);
+    if(result) {
+        // Keep the tag's icon with its (possibly new) name; Card removes the entry
+        lfrfid_kinetic_icon_store(
+            app->storage, furi_string_get_cstr(app->file_name), app->kinetic_icon);
+    }
     return result;
 }
 
@@ -258,10 +300,71 @@ bool lfrfid_load_key_from_file_select(LfRfid* app) {
     return result;
 }
 
+void lfrfid_kinetic_return_to_saved(LfRfid* app) {
+    furi_assert(app);
+
+    // The hub is the first scene in kinetic mode, so this leaves Hub -> Saved on the stack.
+    app->kinetic_saved_mode = LfRfidKineticSavedModeBrowse;
+    // Focus the tag that was just saved or renamed (no match after a delete selects row 0)
+    scene_manager_set_scene_state(
+        app->scene_manager, LfRfidSceneKineticSaved, LFRFID_KINETIC_SAVED_FOCUS_NAME);
+    scene_manager_search_and_switch_to_another_scene(app->scene_manager, LfRfidSceneKineticSaved);
+}
+
 bool lfrfid_delete_key(LfRfid* app) {
     furi_assert(app);
 
-    return storage_simply_remove(app->storage, furi_string_get_cstr(app->file_path));
+    const bool result = storage_simply_remove(app->storage, furi_string_get_cstr(app->file_path));
+    if(result) {
+        // Drop the icon entry too, so a new tag with this name starts as a Card
+        FuriString* name = furi_string_alloc();
+        path_extract_filename(app->file_path, name, true);
+        lfrfid_kinetic_icon_store(app->storage, furi_string_get_cstr(name), LfRfidKineticIconCard);
+        furi_string_free(name);
+    }
+    return result;
+}
+
+void lfrfid_kinetic_status_callback(void* context, LfRfidKineticStatusEvent event) {
+    LfRfid* app = context;
+    uint32_t custom_event = LfRfidEventPopupClosed;
+
+    if(event == LfRfidKineticStatusEventOk) {
+        custom_event = LfRfidEventKineticOk;
+    } else if(event == LfRfidKineticStatusEventPrev) {
+        custom_event = LfRfidEventKineticPrev;
+    } else if(event == LfRfidKineticStatusEventNext) {
+        custom_event = LfRfidEventKineticNext;
+    }
+
+    view_dispatcher_send_custom_event(app->view_dispatcher, custom_event);
+}
+
+void lfrfid_kinetic_show_done(LfRfid* app, const char* result) {
+    furi_assert(app);
+    LfRfidKineticStatus* status = app->kinetic_status;
+
+    lfrfid_kinetic_status_reset(status);
+    lfrfid_kinetic_status_set_header(status, result);
+    lfrfid_kinetic_status_set_glyph(status, LfRfidKineticGlyphCheck);
+    lfrfid_kinetic_status_set_title(status, lfrfid_kinetic_tag_title(app));
+    lfrfid_kinetic_status_set_footer(status, NULL, NULL, &I_KineticActionBack_12x12);
+    lfrfid_kinetic_status_set_dismiss_on_key(status, true);
+    lfrfid_kinetic_status_set_timeout(status, 1500);
+    lfrfid_kinetic_status_set_callback(status, lfrfid_kinetic_status_callback, app);
+
+    view_dispatcher_switch_to_view(app->view_dispatcher, LfRfidViewKineticStatus);
+}
+
+const char* lfrfid_kinetic_tag_title(LfRfid* app) {
+    furi_assert(app);
+    if(!furi_string_empty(app->file_name)) {
+        return furi_string_get_cstr(app->file_name);
+    }
+    if(app->protocol_id != PROTOCOL_NO) {
+        return protocol_dict_get_name(app->dict, app->protocol_id);
+    }
+    return "Tag";
 }
 
 bool lfrfid_load_key_data(LfRfid* app, FuriString* path, bool show_dialog) {
@@ -272,6 +375,8 @@ bool lfrfid_load_key_data(LfRfid* app, FuriString* path, bool show_dialog) {
         if(app->protocol_id == PROTOCOL_NO) break;
 
         path_extract_filename(path, app->file_name, true);
+        app->kinetic_icon =
+            lfrfid_kinetic_icon_load(app->storage, furi_string_get_cstr(app->file_name));
         result = true;
     } while(0);
 

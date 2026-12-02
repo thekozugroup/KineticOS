@@ -3,7 +3,8 @@
 //
 // A fast FM warble on the piezo: a carrier around 2.1-2.95 kHz whose pitch is
 // swept by an 18 Hz wobble plus a lighter 37 Hz shimmer. Signal strength raises
-// the centre pitch. A three-note rising chime marks a lock or a decode.
+// the centre pitch. A three-note rising chime marks a lock or a decode, and a
+// short full-strength burst confirms Sound on and accompanies transmission.
 // The speaker is held only while sound plays and released the moment it stops.
 #include "kinetic_rf.h"
 
@@ -56,7 +57,9 @@ static int32_t krf_sonic_thread(void* context) {
         }
 
         if(krf_sonic_allowed(sonic)) {
-            const int32_t level = sonic->level;
+            int32_t level = sonic->level;
+            /* Signed difference so the comparison survives tick wrap. */
+            if((int32_t)(sonic->burst_until - now) > 0) level = 1000;
             if(chiming) {
                 const uint32_t step = (now - chime_start) / KRF_CHIME_STEP_MS;
                 if(step < KRF_CHIME_STEPS) {
@@ -122,4 +125,8 @@ void kinetic_rf_sonic_stop(KrfSonic* sonic) {
 
 void kinetic_rf_sonic_chime(KrfSonic* sonic) {
     sonic->chime_request++;
+}
+
+void kinetic_rf_sonic_burst(KrfSonic* sonic, uint32_t ms) {
+    sonic->burst_until = furi_get_tick() + ms;
 }

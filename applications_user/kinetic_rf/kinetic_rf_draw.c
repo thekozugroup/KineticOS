@@ -8,7 +8,9 @@
 
 /* 64 x 128 portrait layout, following documentation/UI-Kit.md.
  *   Header   0..15    FontPrimary title at x = 4, top y = 4; rule at y = 15, x = 4..59
- *   Content  16..111  status chip at y = 20 (15 px), then the stage's readout
+ *   Content  16..111  Scan: format selector at y = 20 (60 x 14, rounded: it is a
+ *                     control), status chip at y = 38, then the format's readout.
+ *                     Locked and Captured: status chip at y = 20, then readout.
  *   Footer   112..127 12 px slots at y = 116: left x = 4 (sonic state),
  *                     center x = 26 (OK action), right x = 49 (Back)
  */
@@ -19,6 +21,14 @@
 #define TITLE_Y        4
 #define RULE_Y         15
 #define CHIP_Y         20
+#define CHIP2_Y        38 /* Status chip under the format selector. */
+#define CHIP3_Y        57 /* Second stacked chip: CHIP2 bottom + 4 px. */
+#define SEL_X          2
+#define SEL_Y          20
+#define SEL_W          60
+#define SEL_H          14
+#define SEL_TEXT_BASE  10
+#define SEL_ARROW_IN   2 /* Arrow tip inset: 1 px clear of the frame. */
 #define CHIP_H         15
 #define CHIP_PAD       8
 #define CHIP_LABEL_MAX 40
@@ -31,12 +41,22 @@
 #define ICON_CENTER_X  26
 #define ICON_RIGHT_X   49
 
-/* Scan chart: 24 bars between x = 4 and x = 59. */
-#define GRAPH_TOP    64
-#define GRAPH_BOTTOM 93
+/* Sub-GHz scan: frequency row, then 24 bars of rise above the noise floor. */
+#define FREQ_BASE    65
+#define GRAPH_TOP    70
+#define GRAPH_BOTTOM 94
 #define GRAPH_H      (GRAPH_BOTTOM - GRAPH_TOP + 1)
+#define RISE_HIGH    30.0f
 #define RSSI_LOW     (-110.0f)
 #define RSSI_HIGH    (-40.0f)
+
+/* Infrared scan: listening rings, then one instruction line. */
+#define IR_RING_Y 70
+#define IR_TEXT_Y 87
+
+/* NFC/RFID scan: two status lines under the stacked chips. */
+#define FIELD_LINE_Y 76
+#define FIELD_PITCH  11
 
 /* Locked meter and pulse. */
 #define METER_Y  51
@@ -69,7 +89,14 @@ typedef enum {
     IconSoundOff,
 } KrfIcon;
 
-static const char* const action_labels[KrfActionCount] = {"Emulate", "Save .sub", "Scan again"};
+static const char* const format_labels[KrfFormatCount] = {"Sub-GHz", "Infrared", "NFC/RFID"};
+static const char* const subghz_actions[KrfActionCount] = {"Emulate", "Save .sub", "Scan again"};
+static const char* const ir_actions[KrfActionCount] = {"Send IR", "Save .ir", "Scan again"};
+
+/* Index of the gesture hint to show, rotating every two seconds. */
+static uint32_t hint_phase(uint32_t count) {
+    return (furi_get_tick() / 2000U) % count;
+}
 
 /* ---- text fitting ---- */
 
@@ -110,6 +137,9 @@ static void draw_header(Canvas* canvas, const char* title) {
     char fitted[32];
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
+    /* A long protocol name drops to body type before it is ever clipped. */
+    if((int32_t)canvas_string_width(canvas, title) > CONTENT_W)
+        canvas_set_font(canvas, FontSecondary);
     fit_prefix(canvas, title, fitted, sizeof(fitted), CONTENT_W);
     canvas_draw_str_aligned(canvas, MARGIN, TITLE_Y, AlignLeft, AlignTop, fitted);
     canvas_draw_line(canvas, MARGIN, RULE_Y, RIGHT_X - 1, RULE_Y);
@@ -117,7 +147,8 @@ static void draw_header(Canvas* canvas, const char* title) {
 
 /* Square status chip, centered. Filled = active. Uses `fallback` when the
  * label would break the 40 px label budget. */
-static void draw_chip(Canvas* canvas, const char* label, const char* fallback, bool filled) {
+static void
+    draw_chip_at(Canvas* canvas, int32_t y, const char* label, const char* fallback, bool filled) {
     canvas_set_font(canvas, FontSecondary);
     if(fallback && (int32_t)canvas_string_width(canvas, label) > CHIP_LABEL_MAX) {
         label = fallback;
@@ -128,14 +159,39 @@ static void draw_chip(Canvas* canvas, const char* label, const char* fallback, b
 
     canvas_set_color(canvas, ColorBlack);
     if(filled) {
-        canvas_draw_box(canvas, x, CHIP_Y, (size_t)width, CHIP_H);
+        canvas_draw_box(canvas, x, y, (size_t)width, CHIP_H);
         canvas_set_color(canvas, ColorWhite);
     } else {
-        canvas_draw_frame(canvas, x, CHIP_Y, (size_t)width, CHIP_H);
+        canvas_draw_frame(canvas, x, y, (size_t)width, CHIP_H);
     }
     canvas_draw_str_aligned(
-        canvas, x + width / 2, CHIP_Y + CHIP_TEXT_BASE, AlignCenter, AlignBottom, label);
+        canvas, x + width / 2, y + CHIP_TEXT_BASE, AlignCenter, AlignBottom, label);
     canvas_set_color(canvas, ColorBlack);
+}
+
+static void draw_chip(Canvas* canvas, const char* label, const char* fallback, bool filled) {
+    draw_chip_at(canvas, CHIP_Y, label, fallback, filled);
+}
+
+/* Format selector: a rounded control with arrows that name Left and Right. */
+static void draw_selector(Canvas* canvas, KrfFormat format) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rframe(canvas, SEL_X, SEL_Y, SEL_W, SEL_H, 3);
+    const int32_t mid = SEL_Y + SEL_H / 2;
+    const int32_t left = SEL_X + SEL_ARROW_IN;
+    const int32_t right = SEL_X + SEL_W - 1 - SEL_ARROW_IN;
+    for(int32_t i = 0; i < 3; i++) {
+        canvas_draw_line(canvas, left + i, mid - i, left + i, mid + i);
+        canvas_draw_line(canvas, right - i, mid - i, right - i, mid + i);
+    }
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(
+        canvas,
+        SCREEN_W / 2,
+        SEL_Y + SEL_TEXT_BASE,
+        AlignCenter,
+        AlignBottom,
+        format_labels[format % KrfFormatCount]);
 }
 
 /* Full-width square banner for a one-shot result. */
@@ -147,6 +203,11 @@ static void draw_banner(Canvas* canvas, int32_t y, const char* text) {
     canvas_draw_str_aligned(
         canvas, SCREEN_W / 2, y + CHIP_TEXT_BASE, AlignCenter, AlignBottom, text);
     canvas_set_color(canvas, ColorBlack);
+}
+
+static void draw_hint_center(Canvas* canvas, const char* text) {
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, SCREEN_W / 2, HINT_Y, AlignCenter, AlignTop, text);
 }
 
 static void draw_hint(Canvas* canvas, const char* left, const char* right) {
@@ -246,55 +307,145 @@ static void draw_footer(Canvas* canvas, const KineticRf* app, KrfIcon center) {
 
 /* ---- scan ---- */
 
-static void draw_scan(Canvas* canvas, const KineticRf* app) {
+static void draw_scan_subghz(Canvas* canvas, const KineticRf* app) {
     const uint32_t now = furi_get_tick();
     const bool signal = app->has_peak && (now - app->last_hit) <= KRF_SIGNAL_HOLD_MS;
     char text[24];
 
-    draw_header(canvas, "Scan");
-    if(!app->device) {
-        draw_chip(canvas, "No radio", NULL, false);
+    if(app->notice[0]) {
+        draw_banner(canvas, CHIP2_Y, app->notice);
+    } else if(!app->device) {
+        draw_chip_at(canvas, CHIP2_Y, "No radio", NULL, false);
+    } else if(signal) {
+        snprintf(text, sizeof(text), "%ld dBm", (long)app->peak_rssi);
+        draw_chip_at(canvas, CHIP2_Y, text, NULL, true);
     } else {
-        draw_chip(canvas, signal ? "Signal" : "Scanning", NULL, signal);
+        const bool learning = app->sweeps < KRF_LEARN_SWEEPS;
+        draw_chip_at(canvas, CHIP2_Y, learning ? "Learning" : "Listening", NULL, false);
     }
 
-    /* Latched peak: frequency large, strength small. */
+    /* Latched peak frequency. */
     if(app->has_peak) {
         format_mhz(text, sizeof(text), app->peak_freq);
     } else {
         snprintf(text, sizeof(text), "---.--");
     }
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, MARGIN, READ_Y + 9, AlignLeft, AlignBottom, text);
+    canvas_draw_str_aligned(canvas, MARGIN, FREQ_BASE, AlignLeft, AlignBottom, text);
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, RIGHT_X, READ_Y + 9, AlignRight, AlignBottom, "MHz");
+    canvas_draw_str_aligned(canvas, RIGHT_X, FREQ_BASE, AlignRight, AlignBottom, "MHz");
 
-    canvas_draw_str_aligned(canvas, MARGIN, READ_Y + 13, AlignLeft, AlignTop, "Pk");
-    if(app->has_peak) {
-        snprintf(text, sizeof(text), "%ld dBm", (long)app->peak_rssi);
-    } else {
-        snprintf(text, sizeof(text), "-- dBm");
-    }
-    canvas_draw_str_aligned(canvas, RIGHT_X, READ_Y + 13, AlignRight, AlignTop, text);
-
-    /* Scrolling sweep history, oldest at the left. */
+    /* Scrolling rise above the noise floor, oldest at the left. */
     for(int32_t i = 0; i < KRF_SPARK_BARS; i++) {
-        const float rssi = app->spark[(app->spark_head + i) % KRF_SPARK_BARS];
+        float rise = app->spark[(app->spark_head + i) % KRF_SPARK_BARS];
+        if(rise < 0.0f) rise = 0.0f;
         const int32_t x = MARGIN + (i * (CONTENT_W - 1)) / (KRF_SPARK_BARS - 1);
-        int32_t h = rssi_to_px(rssi, GRAPH_H);
+        int32_t h = rise >= RISE_HIGH ? GRAPH_H : (int32_t)(rise * (float)GRAPH_H / RISE_HIGH);
         if(h < 1) h = 1;
         canvas_draw_line(canvas, x, GRAPH_BOTTOM, x, GRAPH_BOTTOM - h + 1);
     }
-    /* Squelch marker: dotted line across the chart. */
-    const int32_t thr_y = GRAPH_BOTTOM - rssi_to_px((float)app->threshold_dbm, GRAPH_H) + 1;
+    /* Squelch line: how far a signal must rise to count. */
+    const int32_t thr_y =
+        GRAPH_BOTTOM - (int32_t)((float)app->margin_db * (float)GRAPH_H / RISE_HIGH) + 1;
     for(int32_t x = MARGIN; x < RIGHT_X; x += 2) {
         canvas_draw_dot(canvas, x, thr_y);
     }
 
-    snprintf(text, sizeof(text), "Sq %ld", (long)app->threshold_dbm);
-    draw_hint(canvas, text, kinetic_rf_band_label(app->band));
+    switch(hint_phase(4)) {
+    case 1:
+        draw_hint_center(canvas, "Up Dn Band");
+        break;
+    case 2:
+        draw_hint_center(canvas, "Hold U/D Sq");
+        break;
+    case 3:
+        draw_hint_center(canvas, "Hold OK Snd");
+        break;
+    default:
+        snprintf(text, sizeof(text), "Sq +%ld", (long)app->margin_db);
+        draw_hint(canvas, text, kinetic_rf_band_label(app->band));
+        break;
+    }
+}
 
-    draw_footer(canvas, app, app->device ? IconLock : IconNone);
+static void draw_scan_ir(Canvas* canvas, const KineticRf* app) {
+    if(app->notice[0]) {
+        draw_banner(canvas, CHIP2_Y, app->notice);
+    } else {
+        draw_chip_at(canvas, CHIP2_Y, app->ir_busy ? "IR busy" : "Listening", NULL, false);
+    }
+
+    /* Rings ripple out from the receiver while it listens. */
+    if(app->ir_running) {
+        const int32_t phase = (int32_t)(app->frame % PULSE_R);
+        canvas_draw_circle(canvas, SCREEN_W / 2, IR_RING_Y, phase + 1);
+        canvas_draw_circle(canvas, SCREEN_W / 2, IR_RING_Y, ((phase + PULSE_R / 2) % PULSE_R) + 1);
+    }
+    canvas_draw_disc(canvas, SCREEN_W / 2, IR_RING_Y, 2);
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, SCREEN_W / 2, IR_TEXT_Y, AlignCenter, AlignTop, "Aim remote");
+    draw_hint_center(canvas, hint_phase(2) ? "Hold OK Snd" : "OK Restart");
+}
+
+static void draw_scan_field(Canvas* canvas, const KineticRf* app) {
+    char text[16];
+    if(app->notice[0]) {
+        draw_banner(canvas, CHIP2_Y, app->notice);
+    } else {
+        draw_chip_at(canvas, CHIP2_Y, "13.56 NFC", NULL, app->nfc_field);
+    }
+    draw_chip_at(canvas, CHIP3_Y, "125k RFID", NULL, app->rfid_field);
+
+    const char* line1;
+    const char* line2;
+    if(app->nfc_field && app->rfid_field) {
+        line1 = "Dual field";
+        line2 = "found";
+    } else if(app->nfc_field) {
+        line1 = "NFC reader";
+        line2 = "found";
+    } else if(app->rfid_field) {
+        line1 = "RFID reader";
+        line2 = "found";
+    } else if(!app->nfc_ready) {
+        line1 = "NFC busy";
+        line2 = "RFID only";
+    } else {
+        line1 = "Hold near";
+        line2 = "a reader";
+    }
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, SCREEN_W / 2, FIELD_LINE_Y, AlignCenter, AlignTop, line1);
+    canvas_draw_str_aligned(
+        canvas, SCREEN_W / 2, FIELD_LINE_Y + FIELD_PITCH, AlignCenter, AlignTop, line2);
+
+    const unsigned long hits = app->field_hits > 9999U ? 9999UL : (unsigned long)app->field_hits;
+    snprintf(text, sizeof(text), "Hits %lu", hits);
+    draw_hint_center(canvas, text);
+}
+
+static void draw_scan(Canvas* canvas, const KineticRf* app) {
+    draw_header(canvas, "Scan");
+    draw_selector(canvas, app->format);
+
+    KrfIcon center = IconNone;
+    switch(app->format) {
+    case KrfFormatInfrared:
+        draw_scan_ir(canvas, app);
+        center = IconRescan;
+        break;
+    case KrfFormatNfc:
+        draw_scan_field(canvas, app);
+        center = IconRescan;
+        break;
+    case KrfFormatSubGhz:
+    default:
+        draw_scan_subghz(canvas, app);
+        center = app->device ? IconLock : IconNone;
+        break;
+    }
+    draw_footer(canvas, app, center);
 }
 
 /* ---- locked ---- */
@@ -320,7 +471,8 @@ static void draw_pulse(Canvas* canvas, const KineticRf* app, bool hot) {
 static void draw_locked(Canvas* canvas, const KineticRf* app) {
     char text[32];
     char mhz[12];
-    const bool hot = !app->captured && app->rx_rssi >= (float)app->threshold_dbm;
+    const float threshold = app->lock_floor + (float)app->margin_db;
+    const bool hot = !app->captured && app->rx_rssi >= threshold;
 
     draw_header(canvas, "Locked");
     format_mhz(mhz, sizeof(mhz), app->lock_freq);
@@ -330,21 +482,36 @@ static void draw_locked(Canvas* canvas, const KineticRf* app) {
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str_aligned(
         canvas, MARGIN, READ_Y, AlignLeft, AlignTop, kinetic_rf_preset_label(app->preset));
-    snprintf(text, sizeof(text), "%ld", (long)app->rx_rssi);
-    canvas_draw_str_aligned(canvas, RIGHT_X, READ_Y, AlignRight, AlignTop, text);
+    canvas_draw_str_aligned(
+        canvas,
+        RIGHT_X,
+        READ_Y,
+        AlignRight,
+        AlignTop,
+        app->capture_mode == KrfCaptureAuto ? "Auto" : "RAW");
 
     /* Live RSSI meter with the squelch as a tick above and below. */
     canvas_draw_frame(canvas, MARGIN, METER_Y, CONTENT_W, METER_H);
     const int32_t inner = CONTENT_W - 4;
     const int32_t fill = rssi_to_px(app->rx_rssi, inner);
     if(fill > 0) canvas_draw_box(canvas, MARGIN + 2, METER_Y + 2, (size_t)fill, METER_H - 4);
-    const int32_t thr_x = MARGIN + 2 + rssi_to_px((float)app->threshold_dbm, inner);
+    const int32_t thr_x = MARGIN + 2 + rssi_to_px(threshold, inner);
     canvas_draw_line(canvas, thr_x, METER_Y - 2, thr_x, METER_Y - 1);
     canvas_draw_line(canvas, thr_x, METER_Y + METER_H, thr_x, METER_Y + METER_H + 1);
 
-    if(app->captured) {
-        char fitted[24];
+    char fitted[24];
+    if(app->notice[0]) {
+        fit_prefix(canvas, app->notice, fitted, sizeof(fitted), CONTENT_W);
+        canvas_draw_str_aligned(canvas, SCREEN_W / 2, STATUS_Y, AlignCenter, AlignTop, fitted);
+    } else if(app->captured) {
         snprintf(text, sizeof(text), "Got %s", app->protocol_name[0] ? app->protocol_name : "it");
+        /* "Got" drops away before a long protocol name is clipped. */
+        const char* shown =
+            (int32_t)canvas_string_width(canvas, text) > CONTENT_W ? app->protocol_name : text;
+        fit_prefix(canvas, shown, fitted, sizeof(fitted), CONTENT_W);
+        canvas_draw_str_aligned(canvas, SCREEN_W / 2, STATUS_Y, AlignCenter, AlignTop, fitted);
+    } else if(hot) {
+        snprintf(text, sizeof(text), "Hearing %ld", (long)app->rx_rssi);
         fit_prefix(canvas, text, fitted, sizeof(fitted), CONTENT_W);
         canvas_draw_str_aligned(canvas, SCREEN_W / 2, STATUS_Y, AlignCenter, AlignTop, fitted);
     } else {
@@ -360,16 +527,8 @@ static void draw_locked(Canvas* canvas, const KineticRf* app) {
     draw_pulse(canvas, app, hot);
 
     if(!app->captured) {
-        /* One gesture line at a time, alternating every two seconds. */
-        const bool tune = ((app->frame * 40U) / 2000U) % 2U;
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(
-            canvas,
-            SCREEN_W / 2,
-            HINT_Y,
-            AlignCenter,
-            AlignTop,
-            tune ? "Up Dn Tune" : "< > Preset");
+        static const char* const hints[] = {"< > Preset", "Up Dn Tune", "OK Mode", "Hold OK Snd"};
+        draw_hint_center(canvas, hints[hint_phase(4)]);
     }
     draw_footer(canvas, app, app->captured ? IconOpen : IconToggle);
 }
@@ -405,8 +564,12 @@ static void draw_captured(Canvas* canvas, const KineticRf* app) {
 
     draw_header(canvas, app->protocol_name[0] ? app->protocol_name : "Signal");
 
+    const bool ir = app->capture_format == KrfFormatInfrared;
     format_mhz(mhz, sizeof(mhz), app->lock_freq);
-    if(app->capture_bits) {
+    if(ir) {
+        snprintf(label, sizeof(label), "Infrared");
+        snprintf(fallback, sizeof(fallback), "IR");
+    } else if(app->capture_bits) {
         snprintf(label, sizeof(label), "%s %lub", mhz, (unsigned long)app->capture_bits);
         snprintf(
             fallback,
@@ -436,7 +599,9 @@ static void draw_captured(Canvas* canvas, const KineticRf* app) {
             canvas_draw_rbox(canvas, ROW_X, y, ROW_W, ROW_H, 4);
             canvas_set_color(canvas, ColorWhite);
         }
-        canvas_draw_str(canvas, ROW_LABEL_X, y + ROW_TEXT_BASE, action_labels[i]);
+        const char* row = ir ? ir_actions[i] : subghz_actions[i];
+        if(i == KrfActionEmulate && !app->tx_allowed) row = "RX only";
+        canvas_draw_str(canvas, ROW_LABEL_X, y + ROW_TEXT_BASE, row);
         canvas_set_color(canvas, ColorBlack);
     }
 
@@ -444,7 +609,7 @@ static void draw_captured(Canvas* canvas, const KineticRf* app) {
     if(!app->tx_running) {
         switch(app->action) {
         case KrfActionEmulate:
-            center = IconSend;
+            center = app->tx_allowed ? IconSend : IconNone;
             break;
         case KrfActionSave:
             center = IconCheck;

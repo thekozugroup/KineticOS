@@ -24,6 +24,11 @@ struct DesktopMainView {
 #define DESKTOP_LAUNCHER_ROW_PITCH   (16)
 #define DESKTOP_LAUNCHER_LABEL_X     (8)
 #define DESKTOP_LAUNCHER_LABEL_WIDTH (51)
+// Scroll track on the right edge, beside the focus box (x = 3..60)
+#define DESKTOP_LAUNCHER_TRACK_X     (62)
+#define DESKTOP_LAUNCHER_TRACK_Y     (DESKTOP_LAUNCHER_ROW_Y)
+#define DESKTOP_LAUNCHER_TRACK_H     (DESKTOP_LAUNCHER_ROWS * DESKTOP_LAUNCHER_ROW_PITCH - 1)
+#define DESKTOP_LAUNCHER_THUMB_MIN_H (6)
 
 typedef enum {
     DesktopLauncherPageHome,
@@ -35,6 +40,7 @@ typedef struct {
     size_t selected;
     size_t scroll;
     size_t advanced_selected;
+    size_t advanced_scroll;
     DesktopLauncherPage page;
     uint16_t clock_stamp;
     uint8_t items[DESKTOP_HOME_ITEM_COUNT];
@@ -118,36 +124,84 @@ void desktop_main_draw_saver(Canvas* canvas, const char* hint) {
     }
 }
 
-static void desktop_main_advanced_draw(Canvas* canvas, size_t selected) {
+// Subtle scroll indicator: a dotted 1 px track with a 2 px thumb at x = 62..63
+static void desktop_main_draw_scrollbar(Canvas* canvas, size_t scroll, size_t count) {
+    if(count <= DESKTOP_LAUNCHER_ROWS) return;
+    canvas_set_color(canvas, ColorBlack);
+    for(int32_t y = 0; y < DESKTOP_LAUNCHER_TRACK_H; y += 2) {
+        canvas_draw_dot(canvas, DESKTOP_LAUNCHER_TRACK_X + 1, DESKTOP_LAUNCHER_TRACK_Y + y);
+    }
+    int32_t thumb_h = DESKTOP_LAUNCHER_TRACK_H * DESKTOP_LAUNCHER_ROWS / (int32_t)count;
+    if(thumb_h < DESKTOP_LAUNCHER_THUMB_MIN_H) thumb_h = DESKTOP_LAUNCHER_THUMB_MIN_H;
+    const size_t max_scroll = count - DESKTOP_LAUNCHER_ROWS;
+    if(scroll > max_scroll) scroll = max_scroll;
+    const int32_t thumb_y = DESKTOP_LAUNCHER_TRACK_Y + (DESKTOP_LAUNCHER_TRACK_H - thumb_h) *
+                                                           (int32_t)scroll / (int32_t)max_scroll;
+    canvas_draw_box(canvas, DESKTOP_LAUNCHER_TRACK_X, thumb_y, 2, thumb_h);
+}
+
+// One launcher row: 58 x 15 focus box at x = 3, radius 4, label at x = 8
+static void desktop_main_draw_row(Canvas* canvas, size_t row, bool focused, const char* label) {
+    const int32_t y = DESKTOP_LAUNCHER_ROW_Y + (int32_t)row * DESKTOP_LAUNCHER_ROW_PITCH;
+    canvas_set_color(canvas, ColorBlack);
+    if(focused) {
+        canvas_draw_rbox(canvas, 3, y, 58, 15, 4);
+        canvas_set_color(canvas, ColorWhite);
+    }
+    // Fall back to the body font for labels wider than the row budget
+    canvas_set_font(canvas, FontPrimary);
+    if(canvas_string_width(canvas, label) > DESKTOP_LAUNCHER_LABEL_WIDTH) {
+        canvas_set_font(canvas, FontSecondary);
+    }
+    canvas_draw_str_aligned(
+        canvas, DESKTOP_LAUNCHER_LABEL_X, y + 7, AlignLeft, AlignCenter, label);
+}
+
+// Footer: position counter in the left slot, Open and Back icons
+static void desktop_main_draw_footer(Canvas* canvas, size_t selected, size_t count) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    if(count > DESKTOP_LAUNCHER_ROWS) {
+        char position[8];
+        snprintf(
+            position,
+            sizeof(position),
+            "%u/%u",
+            (unsigned)((selected + 1) % 100),
+            (unsigned)(count % 100));
+        canvas_draw_str(canvas, 4, 126, position);
+    }
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+}
+
+static void desktop_main_advanced_draw(Canvas* canvas, const DesktopLauncherModel* model) {
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Advanced");
     canvas_draw_line(canvas, 4, 15, 59, 15);
 
-    canvas_set_font(canvas, FontSecondary);
-    for(size_t i = 0; i < COUNT_OF(advanced_items); i++) {
-        const int32_t y = 19 + (int32_t)i * 11;
-        const bool full_menu = advanced_items[i].event == DesktopMainEventOpenMenu;
-        canvas_set_color(canvas, ColorBlack);
-        if(i == selected) {
-            canvas_draw_rbox(canvas, 2, y, 60, full_menu ? 19 : 11, 3);
-            canvas_set_color(canvas, ColorWhite);
-        }
-        canvas_draw_str(canvas, 5, y + 8, advanced_items[i].label);
-        if(full_menu) {
-            canvas_draw_str(canvas, 5, y + 18, "via Full Menu");
-        }
+    const size_t count = COUNT_OF(advanced_items);
+    for(size_t row = 0; row < DESKTOP_LAUNCHER_ROWS; row++) {
+        const size_t i = model->advanced_scroll + row;
+        if(i >= count) break;
+        desktop_main_draw_row(canvas, row, i == model->advanced_selected, advanced_items[i].label);
     }
+    desktop_main_draw_scrollbar(canvas, model->advanced_scroll, count);
 
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
-    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+    canvas_set_font(canvas, FontSecondary);
+    if(model->advanced_selected < count &&
+       advanced_items[model->advanced_selected].event == DesktopMainEventOpenMenu) {
+        canvas_draw_str_aligned(canvas, 32, 114, AlignCenter, AlignBottom, "Via Full Menu");
+    }
+    desktop_main_draw_footer(canvas, model->advanced_selected, count);
 }
 
 static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     const DesktopLauncherModel* model = context;
     if(model->page == DesktopLauncherPageAdvanced) {
-        desktop_main_advanced_draw(canvas, model->advanced_selected);
+        desktop_main_advanced_draw(canvas, model);
         return;
     }
 
@@ -162,21 +216,9 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
         if(i >= model->item_count) break;
         const DesktopHomeItemInfo* info = desktop_settings_home_item(model->items[i]);
         if(!info) continue;
-
-        const int32_t y = DESKTOP_LAUNCHER_ROW_Y + (int32_t)row * DESKTOP_LAUNCHER_ROW_PITCH;
-        canvas_set_color(canvas, ColorBlack);
-        if(i == model->selected) {
-            canvas_draw_rbox(canvas, 3, y, 58, 15, 4);
-            canvas_set_color(canvas, ColorWhite);
-        }
-        // Fall back to the body font for labels wider than the row budget
-        canvas_set_font(canvas, FontPrimary);
-        if(canvas_string_width(canvas, info->label) > DESKTOP_LAUNCHER_LABEL_WIDTH) {
-            canvas_set_font(canvas, FontSecondary);
-        }
-        canvas_draw_str_aligned(
-            canvas, DESKTOP_LAUNCHER_LABEL_X, y + 7, AlignLeft, AlignCenter, info->label);
+        desktop_main_draw_row(canvas, row, i == model->selected, info->label);
     }
+    desktop_main_draw_scrollbar(canvas, model->scroll, model->item_count);
 
     const bool advanced = model->selected < model->item_count &&
                           model->items[model->selected] == DesktopHomeItemAdvanced;
@@ -185,40 +227,43 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     if(advanced) {
         canvas_draw_str_aligned(canvas, 32, 114, AlignCenter, AlignBottom, "Hold OK Stock");
     }
-    if(model->item_count > DESKTOP_LAUNCHER_ROWS) {
-        char position[8];
-        snprintf(
-            position,
-            sizeof(position),
-            "%u/%u",
-            (unsigned)((model->selected + 1) % 100),
-            (unsigned)(model->item_count % 100));
-        canvas_draw_str(canvas, 4, 126, position);
-    }
-    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
-    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+    desktop_main_draw_footer(canvas, model->selected, model->item_count);
 }
 
-// Keep the focused home row inside the visible window
-static void desktop_main_launcher_follow(DesktopLauncherModel* model) {
-    if(model->item_count <= DESKTOP_LAUNCHER_ROWS) {
-        model->scroll = 0;
+// Keep the focused row of a list inside its visible window
+static void desktop_main_list_follow(size_t selected, size_t* scroll, size_t count) {
+    if(count <= DESKTOP_LAUNCHER_ROWS) {
+        *scroll = 0;
         return;
     }
-    if(model->selected < model->scroll) {
-        model->scroll = model->selected;
-    } else if(model->selected >= model->scroll + DESKTOP_LAUNCHER_ROWS) {
-        model->scroll = model->selected - (DESKTOP_LAUNCHER_ROWS - 1);
+    if(selected < *scroll) {
+        *scroll = selected;
+    } else if(selected >= *scroll + DESKTOP_LAUNCHER_ROWS) {
+        *scroll = selected - (DESKTOP_LAUNCHER_ROWS - 1);
     }
-    const size_t max_scroll = model->item_count - DESKTOP_LAUNCHER_ROWS;
-    if(model->scroll > max_scroll) model->scroll = max_scroll;
+    const size_t max_scroll = count - DESKTOP_LAUNCHER_ROWS;
+    if(*scroll > max_scroll) *scroll = max_scroll;
+}
+
+static void desktop_main_launcher_follow(DesktopLauncherModel* model) {
+    desktop_main_list_follow(model->selected, &model->scroll, model->item_count);
+    desktop_main_list_follow(
+        model->advanced_selected, &model->advanced_scroll, COUNT_OF(advanced_items));
+}
+
+static void desktop_main_open_advanced(DesktopLauncherModel* model) {
+    model->page = DesktopLauncherPageAdvanced;
+    model->advanced_selected = 0;
+    model->advanced_scroll = 0;
 }
 
 static bool desktop_main_launcher_input(InputEvent* event, void* context) {
     DesktopMainView* main_view = context;
     desktop_main_poweroff_input(main_view, event);
-    if(event->key == InputKeyUp && event->type == InputTypeLong) {
-        if(main_view->lock_screen_enabled) {
+    // Hold Up locks when the lock screen is on; otherwise Up repeats like Down
+    if(main_view->lock_screen_enabled && event->key == InputKeyUp &&
+       (event->type == InputTypeLong || event->type == InputTypeRepeat)) {
+        if(event->type == InputTypeLong) {
             main_view->callback(DesktopMainEventOpenLockMenu, main_view->context);
         }
         return true;
@@ -261,16 +306,30 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
             desktop_main_clock_tick(&model->clock_stamp);
             update = true;
         }
-    } else if(event->key == InputKeyDown || (short_press && event->key == InputKeyUp)) {
+    } else if(event->key == InputKeyDown || event->key == InputKeyUp) {
         const size_t step = event->key == InputKeyUp ? count - 1 : 1;
         *selected = (*selected + step) % count;
         desktop_main_launcher_follow(model);
         update = true;
+    } else if(short_press && event->key == InputKeyRight) {
+        // Right opens Advanced from anywhere on the home list
+        if(!advanced) {
+            desktop_main_open_advanced(model);
+            update = true;
+        }
+    } else if(short_press && event->key == InputKeyLeft) {
+        // Left goes back to Home from Advanced, or to the top of the home list
+        if(advanced) {
+            model->page = DesktopLauncherPageHome;
+        } else {
+            model->selected = 0;
+            desktop_main_launcher_follow(model);
+        }
+        update = true;
     } else if(event->key == InputKeyOk) {
         if(action == DesktopMainEventOpenLegacyDesktop) {
             if(short_press) {
-                model->page = DesktopLauncherPageAdvanced;
-                model->advanced_selected = 0;
+                desktop_main_open_advanced(model);
                 update = true;
             }
             dispatch = event->type == InputTypeLong;
@@ -309,6 +368,7 @@ void desktop_main_reset_launcher(DesktopMainView* main_view) {
     model->selected = 0;
     model->scroll = 0;
     model->advanced_selected = 0;
+    model->advanced_scroll = 0;
     model->page = DesktopLauncherPageHome;
     model->clock_stamp = 0;
     view_commit_model(main_view->launcher_view, true);

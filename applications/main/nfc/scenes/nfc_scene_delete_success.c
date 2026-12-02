@@ -8,6 +8,14 @@ void nfc_scene_delete_success_popup_callback(void* context) {
 void nfc_scene_delete_success_on_enter(void* context) {
     NfcApp* nfc = context;
 
+    // The deleted card's KineticOS icon goes with it.
+    nfc_kinetic_icon_save(nfc->storage, furi_string_get_cstr(nfc->file_name), KineticCardIconCard);
+
+    if(nfc->kinetic_read) {
+        nfc_kinetic_show_result(nfc, "Deleted", furi_string_get_cstr(nfc->file_name));
+        return;
+    }
+
     // Setup view
     Popup* popup = nfc->popup;
     popup_set_icon(popup, 0, 2, &I_DolphinMafia_119x62);
@@ -51,4 +59,5 @@ void nfc_scene_delete_success_on_exit(void* context) {
 
     // Clear view
     popup_reset(nfc->popup);
+    if(nfc->kinetic_read) kinetic_status_reset(nfc->kinetic_status);
 }

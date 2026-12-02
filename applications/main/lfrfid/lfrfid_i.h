@@ -18,6 +18,9 @@
 #include <gui/modules/widget.h>
 
 #include <lfrfid/views/lfrfid_view_read.h>
+#include <lfrfid/views/lfrfid_view_kinetic_list.h>
+#include <lfrfid/views/lfrfid_view_kinetic_status.h>
+#include <lfrfid/views/lfrfid_kinetic_icons.h>
 
 #include <notification/notification_messages.h>
 #include <dialogs/dialogs.h>
@@ -65,12 +68,26 @@ enum LfRfidCustomEvent {
     LfRfidEventWriteTooLongToWrite,
     LfRfidEventRpcLoadFile,
     LfRfidEventRpcSessionClose,
+    LfRfidEventReadOpenSaved,
+    LfRfidEventKineticOk,
+    LfRfidEventKineticPrev,
+    LfRfidEventKineticNext,
 };
 
 typedef enum {
     LfRfidRpcStateIdle,
     LfRfidRpcStateEmulating,
 } LfRfidRpcState;
+
+/** KineticSaved scene state: focus the row named app->file_name instead of an index. */
+#define LFRFID_KINETIC_SAVED_FOCUS_NAME UINT32_MAX
+
+/** How the KineticOS portrait Saved list acts on a selected tag. */
+typedef enum {
+    LfRfidKineticSavedModeBrowse, /**< Open the portrait Tag Actions list */
+    LfRfidKineticSavedModeEmulate, /**< Emulate the tag in one press */
+    LfRfidKineticSavedModeWrite, /**< Write the tag to a T5577 in one press */
+} LfRfidKineticSavedMode;
 
 typedef struct LfRfid LfRfid;
 
@@ -94,6 +111,11 @@ struct LfRfid {
     ProtocolId protocol_id_next;
     LFRFIDWorkerReadType read_type;
     bool kinetic_read;
+    /** KineticOS portrait screens (Kinetic launcher or a tag opened from a file) */
+    bool kinetic_ui;
+    LfRfidKineticSavedMode kinetic_saved_mode;
+    /** Icon of the current tag, loaded from and saved to LFRFID_KINETIC_ICONS_PATH */
+    LfRfidKineticIcon kinetic_icon;
 
     uint8_t* old_key_data;
     uint8_t* new_key_data;
@@ -110,6 +132,8 @@ struct LfRfid {
 
     // Custom views
     LfRfidReadView* read_view;
+    LfRfidKineticList* kinetic_list;
+    LfRfidKineticStatus* kinetic_status;
 };
 
 typedef enum {
@@ -120,6 +144,8 @@ typedef enum {
     LfRfidViewTextInput,
     LfRfidViewByteInput,
     LfRfidViewRead,
+    LfRfidViewKineticList,
+    LfRfidViewKineticStatus,
 } LfRfidView;
 
 typedef enum {
@@ -133,7 +159,19 @@ bool lfrfid_save_key(LfRfid* app);
 
 bool lfrfid_load_key_from_file_select(LfRfid* app);
 
+/** KineticOS: return to the portrait Saved list, or the RFID hub, never the file browser. */
+void lfrfid_kinetic_return_to_saved(LfRfid* app);
+
 bool lfrfid_delete_key(LfRfid* app);
+
+/** KineticOS: forward portrait status view events to the scene manager as custom events. */
+void lfrfid_kinetic_status_callback(void* context, LfRfidKineticStatusEvent event);
+
+/** KineticOS: show a portrait confirmation (Saved, Written, Deleted) with a check mark. */
+void lfrfid_kinetic_show_done(LfRfid* app, const char* result);
+
+/** KineticOS: the tag name to display, or the protocol name for an unsaved tag. */
+const char* lfrfid_kinetic_tag_title(LfRfid* app);
 
 bool lfrfid_load_key_data(LfRfid* app, FuriString* path, bool show_dialog);
 

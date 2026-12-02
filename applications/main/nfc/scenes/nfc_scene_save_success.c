@@ -8,6 +8,11 @@ void nfc_scene_save_success_popup_callback(void* context) {
 void nfc_scene_save_success_on_enter(void* context) {
     NfcApp* nfc = context;
 
+    if(nfc->kinetic_read) {
+        nfc_kinetic_show_result(nfc, "Saved", furi_string_get_cstr(nfc->file_name));
+        return;
+    }
+
     // Setup view
     Popup* popup = nfc->popup;
     popup_set_icon(popup, 36, 5, &I_DolphinSaved_92x58);
@@ -68,4 +73,5 @@ void nfc_scene_save_success_on_exit(void* context) {
 
     // Clear view
     popup_reset(nfc->popup);
+    if(nfc->kinetic_read) kinetic_status_reset(nfc->kinetic_status);
 }

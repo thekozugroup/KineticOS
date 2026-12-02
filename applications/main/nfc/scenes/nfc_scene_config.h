@@ -79,3 +79,5 @@ ADD_SCENE(nfc, felica_system, FelicaSystem)
 
 ADD_SCENE(nfc, generate_info, GenerateInfo)
 ADD_SCENE(nfc, kinetic_read, KineticRead)
+ADD_SCENE(nfc, kinetic_hub, KineticHub)
+ADD_SCENE(nfc, kinetic_icon, KineticIcon)

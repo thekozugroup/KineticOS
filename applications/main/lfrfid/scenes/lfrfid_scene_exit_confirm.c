@@ -24,7 +24,12 @@ bool lfrfid_scene_exit_confirm_on_event(void* context, SceneManagerEvent event) 
     } else if(event.type == SceneManagerEventTypeCustom) {
         consumed = true;
         if(event.event == GuiButtonTypeLeft) {
-            scene_manager_search_and_switch_to_previous_scene(scene_manager, LfRfidSceneStart);
+            // KineticOS: the portrait RFID hub replaces the stock Start menu
+            if(!scene_manager_search_and_switch_to_previous_scene(
+                   scene_manager, app->kinetic_read ? LfRfidSceneKineticHub : LfRfidSceneStart)) {
+                scene_manager_stop(scene_manager);
+                view_dispatcher_stop(app->view_dispatcher);
+            }
         } else if(event.event == GuiButtonTypeRight) {
             scene_manager_previous_scene(scene_manager);
         }

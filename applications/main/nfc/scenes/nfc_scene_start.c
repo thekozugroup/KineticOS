@@ -27,6 +27,12 @@ void nfc_scene_start_on_enter(void* context) {
     // Reset detected protocols list
     nfc_detected_protocols_reset(nfc->detected_protocols);
 
+    // KineticOS Home launch: every stock "return to Start" lands on the portrait NFC hub.
+    if(nfc->kinetic_read) {
+        scene_manager_next_scene(nfc->scene_manager, NfcSceneKineticHub);
+        return;
+    }
+
     submenu_add_item(submenu, "Read", SubmenuIndexRead, nfc_scene_start_submenu_callback, nfc);
     submenu_add_item(
         submenu,

@@ -23,6 +23,8 @@
 #include "views/dict_attack.h"
 #include "views/detect_reader.h"
 #include "views/dict_attack.h"
+#include "views/kinetic_list.h"
+#include "views/kinetic_status.h"
 
 #include <nfc/scenes/nfc_scene.h>
 #include "helpers/nfc_detected_protocols.h"
@@ -34,6 +36,7 @@
 #include "helpers/nfc_supported_cards.h"
 #include "helpers/felica_auth.h"
 #include "helpers/slix_unlock.h"
+#include "helpers/nfc_kinetic_icons.h"
 
 #include <loader/loader.h>
 #include <dialogs/dialogs.h>
@@ -151,6 +154,15 @@ struct NfcApp {
     Widget* widget;
     DetectReader* detect_reader;
     DictAttack* dict_attack;
+    // Portrait status screen (scan, read, write, emulate, results). Keeps nfc->widget and
+    // nfc->popup untouched for stock scenes.
+    KineticStatus* kinetic_status;
+    // Portrait list shared by the NFC hub and the saved cards list.
+    KineticList* kinetic_list;
+    // Launched from the KineticOS Home Screen with the "kinetic-read" argument.
+    bool kinetic_read;
+    // Saved cards list opened from the hub's Emulate row: OK emulates the card directly.
+    bool kinetic_emulate;
 
     Nfc* nfc;
     NfcPoller* poller;
@@ -185,6 +197,8 @@ typedef enum {
     NfcViewWidget,
     NfcViewDictAttack,
     NfcViewDetectReader,
+    NfcViewKineticStatus,
+    NfcViewKineticList,
 } NfcView;
 
 typedef enum {
@@ -229,3 +243,12 @@ void nfc_make_app_folder(NfcApp* instance);
 void nfc_append_filename_string_when_present(NfcApp* instance, FuriString* string);
 
 void nfc_app_run_external(NfcApp* nfc, const char* app_path);
+
+/** KineticStatus input callback: OK, Left and Right become NfcCustomEventKinetic* events. */
+void nfc_kinetic_status_input_callback(void* context, InputKey key);
+
+/** Shows a portrait result card (check icon) that sends NfcCustomEventViewExit after 1.5 s. */
+void nfc_kinetic_show_result(NfcApp* nfc, const char* title, const char* detail);
+
+/** Shows the portrait write/update screen on NfcViewKineticStatus. */
+void nfc_kinetic_show_writing(NfcApp* nfc, const char* title, bool card_found, const char* hint);

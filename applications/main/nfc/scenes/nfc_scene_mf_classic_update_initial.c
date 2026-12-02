@@ -59,6 +59,15 @@ static void nfc_scene_mf_classic_update_initial_setup_view(NfcApp* instance) {
     uint32_t state =
         scene_manager_get_scene_state(instance->scene_manager, NfcSceneMfClassicUpdateInitial);
 
+    if(instance->kinetic_read) {
+        nfc_kinetic_show_writing(
+            instance,
+            "Updating",
+            state != NfcSceneMfClassicUpdateInitialStateCardSearch,
+            "Hold the\nsource card");
+        return;
+    }
+
     if(state == NfcSceneMfClassicUpdateInitialStateCardSearch) {
         popup_set_text(
             instance->popup, "Use the source\ncard only", 128, 32, AlignRight, AlignCenter);
@@ -141,6 +150,7 @@ void nfc_scene_mf_classic_update_initial_on_exit(void* context) {
         NfcSceneMfClassicUpdateInitialStateCardSearch);
     // Clear view
     popup_reset(instance->popup);
+    if(instance->kinetic_read) kinetic_status_reset(instance->kinetic_status);
 
     nfc_blink_stop(instance);
 }

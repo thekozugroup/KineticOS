@@ -11,6 +11,11 @@ void nfc_scene_mf_classic_write_initial_success_on_enter(void* context) {
 
     notification_message(instance->notifications, &sequence_success);
 
+    if(instance->kinetic_read) {
+        nfc_kinetic_show_result(instance, "Done", "Card written");
+        return;
+    }
+
     Popup* popup = instance->popup;
     popup_set_header(popup, "Success!", 75, 10, AlignLeft, AlignTop);
     popup_set_icon(popup, 0, 9, &I_DolphinSuccess_91x55);
@@ -40,4 +45,5 @@ void nfc_scene_mf_classic_write_initial_success_on_exit(void* context) {
 
     // Clear view
     popup_reset(instance->popup);
+    if(instance->kinetic_read) kinetic_status_reset(instance->kinetic_status);
 }

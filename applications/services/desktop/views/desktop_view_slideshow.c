@@ -1,6 +1,8 @@
 #include <furi.h>
 #include <furi_hal.h>
 #include <gui/elements.h>
+#include <assets_icons.h>
+#include <toolbox/version.h>
 
 #include "desktop_view_slideshow.h"
 #include "../helpers/slideshow.h"
@@ -20,13 +22,37 @@ typedef struct {
     Slideshow* slideshow;
 } DesktopSlideshowViewModel;
 
+// KineticOS draws its own portrait status screen instead of the stock landscape
+// slideshow frames. One page means the post-update splash; more pages mean the
+// first start show. The slideshow file is still loaded to keep that logic intact.
 static void desktop_view_slideshow_draw(Canvas* canvas, void* model) {
     DesktopSlideshowViewModel* m = model;
 
     canvas_clear(canvas);
-    if(slideshow_is_loaded(m->slideshow)) {
-        slideshow_draw(m->slideshow, canvas, 0, 0);
+    canvas_set_color(canvas, ColorBlack);
+    if(!slideshow_is_loaded(m->slideshow)) return;
+
+    const bool update = slideshow_is_one_page(m->slideshow);
+
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Kinetic");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    canvas_draw_icon(canvas, 20, 34, update ? &I_KineticTagCheck_24x24 : &I_KineticTagCard_24x24);
+
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 32, 68, AlignCenter, AlignTop, update ? "Updated" : "Welcome");
+
+    canvas_set_font(canvas, FontSecondary);
+    if(update) {
+        const char* version = version_get_version(furi_hal_version_get_firmware_version());
+        if(version && strcmp(version, "unknown") != 0 &&
+           canvas_string_width(canvas, version) <= 60) {
+            canvas_draw_str_aligned(canvas, 32, 84, AlignCenter, AlignTop, version);
+        }
     }
+
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
 }
 
 static bool desktop_view_slideshow_input(InputEvent* event, void* context) {
@@ -43,10 +69,10 @@ static bool desktop_view_slideshow_input(InputEvent* event, void* context) {
             break;
         case InputKeyRight:
         case InputKeyOk:
-            end_slideshow = !slideshow_advance(model->slideshow);
-            break;
         case InputKeyBack:
+            // Single native screen: any confirm or back closes it
             end_slideshow = true;
+            break;
         default:
             break;
         }
@@ -108,6 +134,7 @@ DesktopSlideshowView* desktop_view_slideshow_alloc(void) {
     instance->view = view_alloc();
     view_allocate_model(instance->view, ViewModelTypeLocking, sizeof(DesktopSlideshowViewModel));
     view_set_context(instance->view, instance);
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_set_draw_callback(instance->view, (ViewDrawCallback)desktop_view_slideshow_draw);
     view_set_input_callback(instance->view, desktop_view_slideshow_input);
     view_set_enter_callback(instance->view, desktop_view_slideshow_enter);

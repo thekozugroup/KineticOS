@@ -30,4 +30,9 @@ typedef enum {
     NfcCustomEventPollerFailure,
 
     NfcCustomEventListenerUpdate,
+
+    // KineticOS portrait status screen keys (short press)
+    NfcCustomEventKineticOk,
+    NfcCustomEventKineticLeft,
+    NfcCustomEventKineticRight,
 } NfcCustomEvent;

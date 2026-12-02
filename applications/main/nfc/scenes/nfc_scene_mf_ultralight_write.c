@@ -45,6 +45,15 @@ static void nfc_scene_mf_ultralight_write_setup_view(NfcApp* instance) {
     uint32_t state =
         scene_manager_get_scene_state(instance->scene_manager, NfcSceneMfUltralightWrite);
 
+    if(instance->kinetic_read) {
+        nfc_kinetic_show_writing(
+            instance,
+            "Writing",
+            state != NfcSceneMfUltralightWriteStateCardSearch,
+            "Hold the\ninitial card");
+        return;
+    }
+
     if(state == NfcSceneMfUltralightWriteStateCardSearch) {
         popup_set_header(instance->popup, "Writing", 95, 20, AlignCenter, AlignCenter);
         popup_set_text(
@@ -115,6 +124,7 @@ void nfc_scene_mf_ultralight_write_on_exit(void* context) {
         NfcSceneMfUltralightWriteStateCardSearch);
     // Clear view
     popup_reset(instance->popup);
+    if(instance->kinetic_read) kinetic_status_reset(instance->kinetic_status);
 
     nfc_blink_stop(instance);
 }

@@ -2,8 +2,40 @@
 
 #define LFRFID_SCENE_DELETE_MAX_HEX_WIDTH (7UL)
 
+typedef enum {
+    LfRfidDeleteConfirmActionCancel,
+    LfRfidDeleteConfirmActionDelete,
+} LfRfidDeleteConfirmAction;
+
+static void lfrfid_scene_delete_confirm_kinetic_setup(LfRfid* app) {
+    LfRfidKineticStatus* status = app->kinetic_status;
+
+    FuriString* body = furi_string_alloc_printf(
+        "%s\n%s\n\nCan't undo",
+        furi_string_get_cstr(app->file_name),
+        protocol_dict_get_name(app->dict, app->protocol_id));
+
+    lfrfid_kinetic_status_reset(status);
+    lfrfid_kinetic_status_set_header(status, "Delete");
+    lfrfid_kinetic_status_set_body(status, furi_string_get_cstr(body));
+    furi_string_free(body);
+    lfrfid_kinetic_status_add_action(status, "Cancel");
+    lfrfid_kinetic_status_add_action(status, "Delete");
+    lfrfid_kinetic_status_set_footer(
+        status, NULL, &I_KineticActionConfirm_12x12, &I_KineticActionBack_12x12);
+    lfrfid_kinetic_status_set_callback(status, lfrfid_kinetic_status_callback, app);
+
+    view_dispatcher_switch_to_view(app->view_dispatcher, LfRfidViewKineticStatus);
+}
+
 void lfrfid_scene_delete_confirm_on_enter(void* context) {
     LfRfid* app = context;
+
+    if(app->kinetic_ui) {
+        lfrfid_scene_delete_confirm_kinetic_setup(app);
+        return;
+    }
+
     Widget* widget = app->widget;
 
     FuriString* display_text = furi_string_alloc_printf(
@@ -52,6 +84,26 @@ bool lfrfid_scene_delete_confirm_on_event(void* context, SceneManagerEvent event
     SceneManager* scene_manager = app->scene_manager;
     bool consumed = false;
 
+    if(app->kinetic_ui) {
+        // KineticOS: Back cancels; OK runs the focused row
+        if(event.type == SceneManagerEventTypeBack) {
+            scene_manager_previous_scene(scene_manager);
+            consumed = true;
+        } else if(event.type == SceneManagerEventTypeCustom) {
+            consumed = true;
+            if(event.event == LfRfidEventKineticOk) {
+                if(lfrfid_kinetic_status_get_selected(app->kinetic_status) ==
+                   LfRfidDeleteConfirmActionDelete) {
+                    lfrfid_delete_key(app);
+                    scene_manager_next_scene(scene_manager, LfRfidSceneDeleteSuccess);
+                } else {
+                    scene_manager_previous_scene(scene_manager);
+                }
+            }
+        }
+        return consumed;
+    }
+
     if(event.type == SceneManagerEventTypeBack) {
         consumed = true; // Ignore Back button presses
     } else if(event.type == SceneManagerEventTypeCustom) {
@@ -70,4 +122,5 @@ bool lfrfid_scene_delete_confirm_on_event(void* context, SceneManagerEvent event
 void lfrfid_scene_delete_confirm_on_exit(void* context) {
     LfRfid* app = context;
     widget_reset(app->widget);
+    lfrfid_kinetic_status_reset(app->kinetic_status);
 }
