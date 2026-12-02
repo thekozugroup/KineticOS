@@ -269,7 +269,7 @@ static void draw_scan(Canvas* canvas, const KineticRf* app) {
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str_aligned(canvas, RIGHT_X, READ_Y + 9, AlignRight, AlignBottom, "MHz");
 
-    canvas_draw_str_aligned(canvas, MARGIN, READ_Y + 13, AlignLeft, AlignTop, "Peak");
+    canvas_draw_str_aligned(canvas, MARGIN, READ_Y + 13, AlignLeft, AlignTop, "Pk");
     if(app->has_peak) {
         snprintf(text, sizeof(text), "%ld dBm", (long)app->peak_rssi);
     } else {
