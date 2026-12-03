@@ -1,5 +1,4 @@
 #include "submenu_based.h"
-#include <archive/helpers/archive_favorites.h>
 
 struct SubmenuSettingsHelper {
     const SubmenuSettingsHelperDescriptor* descriptor;
@@ -59,11 +58,9 @@ bool submenu_settings_helpers_app_start(SubmenuSettingsHelper* helper, void* arg
 static void
     submenu_settings_helpers_callback(void* context, InputType input_type, uint32_t index) {
     SubmenuSettingsHelper* helper = context;
+    // Pin-to-Favorites (long press) retired with the Archive app.
     if(input_type == InputTypeShort) {
         view_dispatcher_send_custom_event(helper->view_dispatcher, index);
-    } else if(input_type == InputTypeLong) {
-        archive_favorites_handle_setting_pin_unpin(
-            helper->descriptor->app_name, helper->descriptor->options[index].name);
     }
 }
 

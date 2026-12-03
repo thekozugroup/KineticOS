@@ -42,6 +42,62 @@ static void desktop_storage_callback(const void* message, void* context) {
     }
 }
 
+// KineticOS memory watchdog. Opt-in: the Memory app creates the flag file. When it exists,
+// every app start and exit appends one line with the heap state to DESKTOP_MEM_LOG_PATH, so a
+// leak shows up as a negative exit delta. Start is sampled after the desktop animation is
+// unloaded and exit before it is reloaded, so both lines measure the same desktop state.
+#define DESKTOP_MEM_LOG_FLAG EXT_PATH("apps_data/kinetic_memory/watch")
+#define DESKTOP_MEM_LOG_PATH EXT_PATH("kinetic-mem.log")
+#define DESKTOP_MEM_LOG_MAX  (16 * 1024)
+
+static void desktop_mem_log(
+    Desktop* desktop,
+    const char* event,
+    size_t free_heap,
+    size_t max_block,
+    bool with_delta) {
+    if(!storage_file_exists(desktop->storage, DESKTOP_MEM_LOG_FLAG)) return;
+
+    char line[96];
+    int len;
+    if(with_delta) {
+        len = snprintf(
+            line,
+            sizeof(line),
+            "%lu %s free=%u min=%u blk=%u d=%ld\n",
+            (unsigned long)furi_get_tick(),
+            event,
+            (unsigned)free_heap,
+            (unsigned)memmgr_get_minimum_free_heap(),
+            (unsigned)max_block,
+            (long)((int32_t)free_heap - (int32_t)desktop->mem_log_start_free));
+    } else {
+        len = snprintf(
+            line,
+            sizeof(line),
+            "%lu %s free=%u min=%u blk=%u\n",
+            (unsigned long)furi_get_tick(),
+            event,
+            (unsigned)free_heap,
+            (unsigned)memmgr_get_minimum_free_heap(),
+            (unsigned)max_block);
+    }
+    if(len <= 0) return;
+    if((size_t)len >= sizeof(line)) len = sizeof(line) - 1;
+
+    File* file = storage_file_alloc(desktop->storage);
+    if(storage_file_open(file, DESKTOP_MEM_LOG_PATH, FSAM_WRITE, FSOM_OPEN_APPEND)) {
+        // Bounded: start over instead of growing the file forever.
+        if(storage_file_size(file) > DESKTOP_MEM_LOG_MAX) {
+            storage_file_close(file);
+            storage_file_open(file, DESKTOP_MEM_LOG_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS);
+        }
+        if(storage_file_is_open(file)) storage_file_write(file, line, (size_t)len);
+    }
+    storage_file_close(file);
+    storage_file_free(file);
+}
+
 static void desktop_lock_icon_draw_callback(Canvas* canvas, void* context) {
     UNUSED(context);
     furi_assert(canvas);
@@ -130,9 +186,18 @@ static bool desktop_custom_event_callback(void* context, uint32_t event) {
         desktop_auto_lock_inhibit(desktop);
         desktop->app_running = true;
 
+        // Sample before the loader continues, write after so the launch is not delayed.
+        const size_t free_heap = memmgr_get_free_heap();
+        const size_t max_block = memmgr_heap_get_max_free_block();
+        desktop->mem_log_start_free = free_heap;
+
         furi_semaphore_release(desktop->animation_semaphore);
 
+        desktop_mem_log(desktop, "start", free_heap, max_block, false);
+
     } else if(event == DesktopGlobalAfterAppFinished) {
+        desktop_mem_log(
+            desktop, "exit", memmgr_get_free_heap(), memmgr_heap_get_max_free_block(), true);
         animation_manager_load_and_continue_animation(desktop->animation_manager);
         desktop->app_running = false;
         if(!desktop->locked) {
@@ -284,22 +349,15 @@ static Desktop* desktop_alloc(void) {
         desktop->view_dispatcher, desktop_back_event_callback);
 
     desktop->lock_menu = desktop_lock_menu_alloc();
-    desktop->debug_view = desktop_debug_alloc();
     desktop->popup = popup_alloc();
     desktop->locked_view = desktop_view_locked_alloc();
     desktop->pin_input_view = desktop_view_pin_input_alloc();
     desktop->pin_timeout_view = desktop_view_pin_timeout_alloc();
     desktop->slideshow_view = desktop_view_slideshow_alloc();
 
-    desktop->main_view_stack = view_stack_alloc();
+    // KineticOS boots straight to the portrait launcher; the legacy dolphin main
+    // view and its view stack were removed with the mascot subsystem.
     desktop->main_view = desktop_main_alloc();
-    View* dolphin_view = animation_manager_get_animation_view(desktop->animation_manager);
-    view_stack_add_view(desktop->main_view_stack, desktop_main_get_view(desktop->main_view));
-    view_stack_add_view(desktop->main_view_stack, dolphin_view);
-    view_dispatcher_add_view(
-        desktop->view_dispatcher,
-        DesktopViewIdMain,
-        view_stack_get_view(desktop->main_view_stack));
     view_dispatcher_add_view(
         desktop->view_dispatcher,
         DesktopViewIdLauncher,
@@ -312,8 +370,6 @@ static Desktop* desktop_alloc(void) {
         desktop->view_dispatcher,
         DesktopViewIdLockMenu,
         desktop_lock_menu_get_view(desktop->lock_menu));
-    view_dispatcher_add_view(
-        desktop->view_dispatcher, DesktopViewIdDebug, desktop_debug_get_view(desktop->debug_view));
     view_dispatcher_add_view(
         desktop->view_dispatcher, DesktopViewIdPopup, popup_get_view(desktop->popup));
     view_dispatcher_add_view(
@@ -387,6 +443,7 @@ static Desktop* desktop_alloc(void) {
     desktop_settings_reset_home(&desktop->settings);
     desktop_main_set_home_config(
         desktop->main_view, desktop->settings.home_order, desktop->settings.home_visible_mask);
+    desktop_main_load_orientation(desktop->main_view);
 
     furi_record_create(RECORD_DESKTOP, desktop);
 

@@ -123,6 +123,7 @@ typedef struct {
     FuriString* text;
     FuriString* detail;
     FuriString* hint;
+    FuriString* scratch; // Draw-time buffer, allocated once so drawing never mallocs
     bool chip_filled;
     const Icon* icon;
     KineticCardIcon card_icon;
@@ -212,7 +213,7 @@ static void kinetic_status_draw_callback(Canvas* canvas, void* _model) {
     }
     kinetic_status_draw_animation(canvas, model);
 
-    FuriString* scratch = furi_string_alloc();
+    FuriString* scratch = model->scratch;
     int32_t y = KINETIC_STATUS_TEXT_Y;
 
     if(!furi_string_empty(model->text)) {
@@ -258,7 +259,6 @@ static void kinetic_status_draw_callback(Canvas* canvas, void* _model) {
             AlignBottom,
             furi_string_get_cstr(scratch));
     }
-    furi_string_free(scratch);
 
     // Footer: center = OK, right = Back
     if(model->footer_center) canvas_draw_icon(canvas, 26, 116, model->footer_center);
@@ -344,6 +344,7 @@ KineticStatus* kinetic_status_alloc(void) {
             model->text = furi_string_alloc();
             model->detail = furi_string_alloc();
             model->hint = furi_string_alloc();
+            model->scratch = furi_string_alloc();
         },
         false);
     kinetic_status_reset(status);
@@ -367,6 +368,7 @@ void kinetic_status_free(KineticStatus* status) {
             furi_string_free(model->text);
             furi_string_free(model->detail);
             furi_string_free(model->hint);
+            furi_string_free(model->scratch);
         },
         false);
     view_free(status->view);

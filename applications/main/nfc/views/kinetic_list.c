@@ -25,6 +25,7 @@ typedef struct {
     FuriString* title;
     FuriString* empty_header;
     FuriString* empty_body;
+    FuriString* scratch; // Draw-time buffer, allocated once so drawing never mallocs
     FuriString* items[KINETIC_LIST_MAX_ITEMS];
     size_t count;
     size_t selected;
@@ -104,13 +105,12 @@ static void kinetic_list_draw_callback(Canvas* canvas, void* _model) {
         return;
     }
 
-    FuriString* scratch = furi_string_alloc();
+    FuriString* scratch = model->scratch;
     for(size_t row = 0; row < KINETIC_LIST_ROWS; row++) {
         const size_t index = model->scroll + row;
         if(index >= model->count) break;
         kinetic_list_draw_row(canvas, row, index == model->selected, model->items[index], scratch);
     }
-    furi_string_free(scratch);
 
     kinetic_list_draw_scrollbar(canvas, model);
 
@@ -197,6 +197,7 @@ KineticList* kinetic_list_alloc(void) {
             model->title = furi_string_alloc();
             model->empty_header = furi_string_alloc();
             model->empty_body = furi_string_alloc();
+            model->scratch = furi_string_alloc();
             for(size_t i = 0; i < KINETIC_LIST_MAX_ITEMS; i++) {
                 model->items[i] = NULL;
             }
@@ -219,6 +220,7 @@ void kinetic_list_free(KineticList* list) {
             furi_string_free(model->title);
             furi_string_free(model->empty_header);
             furi_string_free(model->empty_body);
+            furi_string_free(model->scratch);
         },
         false);
     view_free(list->view);

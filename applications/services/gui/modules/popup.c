@@ -1,6 +1,7 @@
 #include "popup.h"
 #include <gui/elements.h>
 #include <furi.h>
+#include "kinetic_portrait.h"
 
 struct Popup {
     View* view;
@@ -32,12 +33,106 @@ typedef struct {
     IconElement icon;
 } PopupModel;
 
+// Portrait layout keeps small glyphs only; large landscape artwork is dropped
+#define POPUP_PORTRAIT_ICON_MAX_W (48)
+#define POPUP_PORTRAIT_ICON_MAX_H (48)
+
+/** Whether the caller laid the popup out for the 64 px portrait width */
+static bool popup_fits_portrait(Canvas* canvas, PopupModel* model) {
+    if(model->icon.icon) {
+        if(model->icon.x + icon_get_width(model->icon.icon) > KINETIC_PORTRAIT_WIDTH) {
+            return false;
+        }
+    }
+    if(model->header.text) {
+        canvas_set_font(canvas, FontPrimary);
+        if(!kinetic_portrait_text_fits(
+               canvas, model->header.x, model->header.horizontal, model->header.text)) {
+            return false;
+        }
+    }
+    if(model->text.text) {
+        canvas_set_font(canvas, FontSecondary);
+        if(!kinetic_portrait_text_fits(
+               canvas, model->text.x, model->text.horizontal, model->text.text)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Kinetic UI Kit layout for landscape-authored popups:
+ *  title + rule, optional small icon, centered wrapped body. */
+static void popup_draw_portrait(Canvas* canvas, PopupModel* model) {
+    int32_t y = 6;
+    if(model->header.text) {
+        y = kinetic_portrait_text(
+            canvas,
+            FontPrimary,
+            KINETIC_PORTRAIT_MARGIN,
+            4,
+            KINETIC_PORTRAIT_COLUMN,
+            40,
+            AlignLeft,
+            model->header.text);
+        canvas_draw_line(
+            canvas,
+            KINETIC_PORTRAIT_MARGIN,
+            y - 1,
+            KINETIC_PORTRAIT_WIDTH - KINETIC_PORTRAIT_MARGIN - 1,
+            y - 1);
+        y += 4;
+    }
+
+    const Icon* icon = model->icon.icon;
+    int32_t icon_h = 0;
+    if(icon && icon_get_width(icon) <= POPUP_PORTRAIT_ICON_MAX_W &&
+       icon_get_height(icon) <= POPUP_PORTRAIT_ICON_MAX_H) {
+        icon_h = icon_get_height(icon) + 6;
+    } else {
+        icon = NULL;
+    }
+
+    const int32_t bottom = KINETIC_PORTRAIT_HEIGHT - 2;
+    const int32_t text_h =
+        model->text.text ?
+            kinetic_portrait_text_height(
+                canvas, FontSecondary, KINETIC_PORTRAIT_COLUMN, model->text.text) :
+            0;
+
+    // Center the icon + body block in the space under the header
+    const int32_t block = icon_h + text_h;
+    if(block < bottom - y) y += (bottom - y - block) / 2;
+
+    if(icon) {
+        canvas_draw_icon(canvas, KINETIC_PORTRAIT_CENTER - icon_get_width(icon) / 2, y, icon);
+        y += icon_h;
+    }
+
+    if(model->text.text) {
+        kinetic_portrait_text(
+            canvas,
+            FontSecondary,
+            KINETIC_PORTRAIT_MARGIN,
+            y,
+            KINETIC_PORTRAIT_COLUMN,
+            bottom,
+            AlignCenter,
+            model->text.text);
+    }
+}
+
 static void popup_view_draw_callback(Canvas* canvas, void* _model) {
     PopupModel* model = _model;
 
     // Prepare canvas
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
+
+    if(kinetic_portrait_is_vertical(canvas) && !popup_fits_portrait(canvas, model)) {
+        popup_draw_portrait(canvas, model);
+        return;
+    }
 
     if(model->icon.icon != NULL) {
         canvas_draw_icon(canvas, model->icon.x, model->icon.y, model->icon.icon);
@@ -110,6 +205,8 @@ void popup_stop_timer(void* context) {
 Popup* popup_alloc(void) {
     Popup* popup = malloc(sizeof(Popup));
     popup->view = view_alloc();
+    // KineticOS: portrait canvas; landscape-authored layouts are re-laid out
+    view_set_orientation(popup->view, ViewOrientationVertical);
     popup->timer = furi_timer_alloc(popup_timer_callback, FuriTimerTypeOnce, popup);
     popup->timer_period_in_ms = 1000;
     popup->timer_enabled = false;

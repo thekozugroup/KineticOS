@@ -1,5 +1,6 @@
 #include "widget_element_i.h"
 #include <gui/elements.h>
+#include "../kinetic_portrait.h"
 
 typedef struct {
     GuiButtonType button_type;
@@ -8,6 +9,32 @@ typedef struct {
     void* context;
 } GuiButtonModel;
 
+static void gui_button_draw_portrait_row(Canvas* canvas, WidgetElement* element, int32_t y) {
+    GuiButtonModel* model = element->model;
+    KineticPortraitButton kind = KineticPortraitButtonCenter;
+    if(model->button_type == GuiButtonTypeLeft) {
+        kind = KineticPortraitButtonLeft;
+    } else if(model->button_type == GuiButtonTypeRight) {
+        kind = KineticPortraitButtonRight;
+    }
+    if(y < 0) {
+        // Fixed slot per type: right at the bottom, center above it, left on top
+        const int32_t pitch = KINETIC_PORTRAIT_BUTTON_H + KINETIC_PORTRAIT_BUTTON_GAP;
+        const int32_t slot = model->button_type == GuiButtonTypeRight  ? 1 :
+                             model->button_type == GuiButtonTypeCenter ? 2 :
+                                                                         3;
+        y = (int32_t)canvas_height(canvas) - slot * pitch + KINETIC_PORTRAIT_BUTTON_GAP;
+    }
+    kinetic_portrait_button(canvas, y, kind, furi_string_get_cstr(model->text));
+}
+
+static int32_t
+    gui_button_draw_portrait(Canvas* canvas, WidgetElement* element, int32_t y, int32_t bottom) {
+    UNUSED(bottom);
+    gui_button_draw_portrait_row(canvas, element, y);
+    return y + KINETIC_PORTRAIT_BUTTON_H + KINETIC_PORTRAIT_BUTTON_GAP;
+}
+
 static void gui_button_draw(Canvas* canvas, WidgetElement* element) {
     furi_assert(canvas);
     furi_assert(element);
@@ -15,6 +42,13 @@ static void gui_button_draw(Canvas* canvas, WidgetElement* element) {
 
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
+
+    if(kinetic_portrait_is_vertical(canvas)) {
+        // Portrait: widget.c stacks the button rows; this is a fallback slot
+        // used only if the element is drawn outside of that stack.
+        gui_button_draw_portrait_row(canvas, element, -1);
+        return;
+    }
 
     if(model->button_type == GuiButtonTypeLeft) {
         elements_button_left(canvas, furi_string_get_cstr(model->text));
@@ -71,6 +105,7 @@ WidgetElement* widget_element_button_create(
     gui_button->parent = NULL;
     gui_button->input = gui_button_input;
     gui_button->draw = gui_button_draw;
+    gui_button->draw_portrait = gui_button_draw_portrait;
     gui_button->free = gui_button_free;
     gui_button->model = model;
 

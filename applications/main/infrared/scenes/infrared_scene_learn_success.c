@@ -13,11 +13,12 @@ void infrared_scene_learn_success_on_enter(void* context) {
 
     infrared_play_notification_message(infrared, InfraredNotificationMessageGreenOn);
 
+    // KineticOS: portrait dialog. Friendly title first, technical detail as body text.
+    dialog_ex_set_header(dialog_ex, "Learned", 4, 4, AlignLeft, AlignTop);
+
     if(infrared_signal_is_raw(signal)) {
         const InfraredRawSignal* raw = infrared_signal_get_raw_signal(signal);
-        dialog_ex_set_header(dialog_ex, "Unknown", 95, 10, AlignCenter, AlignCenter);
-        infrared_text_store_set(infrared, 0, "%zu samples", raw->timings_size);
-        dialog_ex_set_text(dialog_ex, infrared->text_store[0], 75, 23, AlignLeft, AlignTop);
+        infrared_text_store_set(infrared, 0, "Raw signal\n%zu samples", raw->timings_size);
 
     } else {
         const InfraredMessage* message = infrared_signal_get_message(signal);
@@ -25,29 +26,24 @@ void infrared_scene_learn_success_on_enter(void* context) {
             ROUND_UP_TO(infrared_get_protocol_address_length(message->protocol), 4);
         uint8_t cmd_digits =
             ROUND_UP_TO(infrared_get_protocol_command_length(message->protocol), 4);
-        uint8_t max_digits = MAX(addr_digits, cmd_digits);
-        max_digits = MIN(max_digits, 7);
-        size_t label_x_offset = 63 + (7 - max_digits) * 3;
 
-        infrared_text_store_set(infrared, 0, "%s", infrared_get_protocol_name(message->protocol));
         infrared_text_store_set(
             infrared,
-            1,
-            "A: 0x%0*lX\nC: 0x%0*lX\n",
+            0,
+            "%s\nA: 0x%0*lX\nC: 0x%0*lX",
+            infrared_get_protocol_name(message->protocol),
             addr_digits,
             message->address,
             cmd_digits,
             message->command);
-
-        dialog_ex_set_header(dialog_ex, infrared->text_store[0], 95, 7, AlignCenter, AlignCenter);
-        dialog_ex_set_text(
-            dialog_ex, infrared->text_store[1], label_x_offset, 34, AlignLeft, AlignCenter);
     }
+
+    dialog_ex_set_text(dialog_ex, infrared->text_store[0], 32, 44, AlignCenter, AlignTop);
 
     dialog_ex_set_left_button_text(dialog_ex, "Retry");
     dialog_ex_set_right_button_text(dialog_ex, "Save");
     dialog_ex_set_center_button_text(dialog_ex, "Send");
-    dialog_ex_set_icon(dialog_ex, 0, 1, &I_DolphinReadingSuccess_59x63);
+    dialog_ex_set_icon(dialog_ex, 20, 18, &I_KineticTagCheck_24x24);
     dialog_ex_set_result_callback(dialog_ex, infrared_scene_learn_success_dialog_result_callback);
     dialog_ex_set_context(dialog_ex, context);
     dialog_ex_enable_extended_events(dialog_ex);

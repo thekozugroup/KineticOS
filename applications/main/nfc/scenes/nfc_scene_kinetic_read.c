@@ -47,7 +47,7 @@ void nfc_scene_kinetic_read_on_enter(void* context) {
     kinetic_status_reset(status);
     kinetic_status_set_title(status, "Read");
     kinetic_status_set_icon(status, &I_KineticTagCard_24x24);
-    kinetic_status_set_detail(status, "Hold a card to\nFlipper's back");
+    kinetic_status_set_detail(status, "Hold a card to\nKinetic's back");
     kinetic_status_set_animation(status, KineticStatusAnimationPulse);
     kinetic_status_set_footer(status, NULL, &I_KineticActionCancel_12x12);
     view_dispatcher_switch_to_view(nfc->view_dispatcher, NfcViewKineticStatus);
@@ -65,6 +65,9 @@ bool nfc_scene_kinetic_read_on_event(void* context, SceneManagerEvent event) {
         if(event.event == NfcCustomEventWorkerExit) {
             nfc_scene_kinetic_read_stop_scan(nfc);
             dolphin_deed(DolphinDeedNfcRead);
+            // Hub Unlock path: after the card menu opens, hop straight into Unlock.
+            nfc->kinetic_unlock_pending = nfc->kinetic_unlock_after_read;
+            nfc->kinetic_unlock_after_read = false;
             // Same hand-off as stock Detect: the full read ends at ReadSuccess.
             if(nfc_detected_protocols_get_num(nfc->detected_protocols) > 1) {
                 notification_message(nfc->notifications, &sequence_single_vibro);

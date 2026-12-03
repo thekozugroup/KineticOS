@@ -21,56 +21,39 @@ static void draw_stat(Canvas* canvas, int x, int y, const Icon* icon, char* val)
 }
 
 static void draw_battery(Canvas* canvas, BatteryInfoModel* data, int x, int y) {
-    char emote[20] = {};
     char header[20] = {};
     char value[20] = {};
 
     int32_t current = 1000.0f * data->gauge_current;
 
-    // Draw battery
+    // Battery outline with the charge level inside
     canvas_draw_icon(canvas, x, y, &I_BatteryBody_52x28);
-    if(current > 0) {
-        canvas_draw_icon(canvas, x + 16, y + 7, &I_FaceCharging_29x14);
-    } else if(current < HIGH_DRAIN_CURRENT_THRESHOLD) {
-        canvas_draw_icon(canvas, x + 16, y + 7, &I_FaceConfused_29x14);
-    } else if(data->charge < LOW_CHARGE_THRESHOLD) {
-        canvas_draw_icon(canvas, x + 16, y + 7, &I_FaceNopower_29x14);
-    } else {
-        canvas_draw_icon(canvas, x + 16, y + 7, &I_FaceNormal_29x14);
-    }
+    snprintf(value, sizeof(value), "%lu%%", (uint32_t)data->charge);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, x + 24, y + 14, AlignCenter, AlignCenter, value);
+    value[0] = '\0';
 
-    // Draw bubble
-    elements_bubble(canvas, 53, 0, 71, 39);
-
-    // Set text
+    // Status text
     if(current > 0) {
-        snprintf(emote, sizeof(emote), "%s", "Yummy!");
         snprintf(header, sizeof(header), "%s", "Charging at");
         snprintf(
             value,
             sizeof(value),
-            "%lu.%luV   %lumA",
+            "%lu.%luV %lumA",
             (uint32_t)(data->vbus_voltage),
             (uint32_t)(data->vbus_voltage * 10) % 10,
             current);
     } else if(current < -5) {
         // 0-5ma deadband
         snprintf(
-            emote,
-            sizeof(emote),
+            header,
+            sizeof(header),
             "%s",
-            current < HIGH_DRAIN_CURRENT_THRESHOLD ? "Oh no!" : "Om-nom-nom!");
-        snprintf(header, sizeof(header), "%s", "Consumption is");
-        snprintf(
-            value,
-            sizeof(value),
-            "%ld %s",
-            ABS(current),
-            current < HIGH_DRAIN_CURRENT_THRESHOLD ? "mA!" : "mA");
+            current < HIGH_DRAIN_CURRENT_THRESHOLD ? "High drain" : "Using");
+        snprintf(value, sizeof(value), "%ld mA", ABS(current));
     } else if(data->vbus_voltage > 0) {
         if(data->charge_voltage_limit < 4.2f) {
             // Non-default battery charging limit, mention it
-            snprintf(emote, sizeof(emote), "Charged!");
             snprintf(header, sizeof(header), "Limited to");
             snprintf(
                 value,
@@ -79,15 +62,15 @@ static void draw_battery(Canvas* canvas, BatteryInfoModel* data, int x, int y) {
                 (uint32_t)(data->charge_voltage_limit),
                 (uint32_t)(data->charge_voltage_limit * 10) % 10);
         } else {
-            snprintf(header, sizeof(header), "Charged!");
+            snprintf(header, sizeof(header), "Charged");
         }
     } else {
-        snprintf(header, sizeof(header), "Napping...");
+        snprintf(header, sizeof(header), "Idle");
     }
 
-    canvas_draw_str_aligned(canvas, 92, y + 3, AlignCenter, AlignCenter, emote);
-    canvas_draw_str_aligned(canvas, 92, y + 15, AlignCenter, AlignCenter, header);
-    canvas_draw_str_aligned(canvas, 92, y + 27, AlignCenter, AlignCenter, value);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 32, y + 31, AlignCenter, AlignTop, header);
+    canvas_draw_str_aligned(canvas, 32, y + 40, AlignCenter, AlignTop, value);
 }
 
 static void battery_info_draw_callback(Canvas* canvas, void* context) {
@@ -96,7 +79,11 @@ static void battery_info_draw_callback(Canvas* canvas, void* context) {
 
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
-    draw_battery(canvas, model, 0, 5);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Battery");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    draw_battery(canvas, model, 6, 19);
 
     char batt_level[10];
     char temperature[10];
@@ -121,16 +108,21 @@ static void battery_info_draw_callback(Canvas* canvas, void* context) {
         (uint32_t)(model->gauge_voltage * 10) % 10UL);
     snprintf(health, sizeof(health), "%d%%", model->health);
 
-    draw_stat(canvas, 8, 42, &I_Battery_16x16, batt_level);
-    draw_stat(canvas, 40, 42, &I_Temperature_16x16, temperature);
-    draw_stat(canvas, 72, 42, &I_Voltage_16x16, voltage);
-    draw_stat(canvas, 104, 42, &I_Health_16x16, health);
+    // 2 x 2 stat tiles
+    canvas_set_font(canvas, FontSecondary);
+    draw_stat(canvas, 9, 68, &I_Battery_16x16, batt_level);
+    draw_stat(canvas, 40, 68, &I_Temperature_16x16, temperature);
+    draw_stat(canvas, 9, 93, &I_Voltage_16x16, voltage);
+    draw_stat(canvas, 40, 93, &I_Health_16x16, health);
+
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 BatteryInfo* battery_info_alloc(void) {
     BatteryInfo* battery_info = malloc(sizeof(BatteryInfo));
     battery_info->view = view_alloc();
     view_set_context(battery_info->view, battery_info);
+    view_set_orientation(battery_info->view, ViewOrientationVertical);
     view_allocate_model(battery_info->view, ViewModelTypeLocking, sizeof(BatteryInfoModel));
     view_set_draw_callback(battery_info->view, battery_info_draw_callback);
 

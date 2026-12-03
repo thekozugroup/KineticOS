@@ -5,9 +5,10 @@
 
 #include "desktop_settings_view_home_screen.h"
 
-#define HOME_SCREEN_ROWS       (5)
+#define HOME_SCREEN_ROWS       (8)
 #define HOME_SCREEN_ROW_HEIGHT (10)
-#define HOME_SCREEN_BAR_Y      (53)
+#define HOME_SCREEN_LIST_Y     (18)
+#define HOME_SCREEN_HINT_Y     (101)
 
 struct DesktopSettingsViewHomeScreen {
     View* view;
@@ -30,10 +31,17 @@ static void home_screen_follow(DesktopSettingsViewHomeScreenModel* model) {
 static void home_screen_draw(Canvas* canvas, void* context) {
     const DesktopSettingsViewHomeScreenModel* model = context;
     canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+
+    // Heading: left-aligned title and rule
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Home");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
     if(!model->settings) return;
 
     const DesktopSettings* settings = model->settings;
     canvas_set_font(canvas, FontSecondary);
+    FuriString* label = furi_string_alloc();
 
     for(size_t row = 0; row < HOME_SCREEN_ROWS; row++) {
         const size_t i = model->scroll + row;
@@ -43,50 +51,46 @@ static void home_screen_draw(Canvas* canvas, void* context) {
         const DesktopHomeItemInfo* info = desktop_settings_home_item(id);
         if(!info) continue;
 
-        const int32_t y = (int32_t)row * HOME_SCREEN_ROW_HEIGHT;
+        const int32_t y = HOME_SCREEN_LIST_Y + (int32_t)row * HOME_SCREEN_ROW_HEIGHT;
         const bool shown = settings->home_visible_mask & DESKTOP_HOME_ITEM_BIT(id);
 
         canvas_set_color(canvas, ColorBlack);
         if(i == model->selected) {
-            canvas_draw_rbox(canvas, 0, y, 122, HOME_SCREEN_ROW_HEIGHT + 1, 2);
+            canvas_draw_rbox(canvas, 0, y, 60, HOME_SCREEN_ROW_HEIGHT + 1, 4);
             canvas_set_color(canvas, ColorWhite);
         }
 
         // Checkbox: a frame, crossed when the item is shown on the home screen
-        canvas_draw_frame(canvas, 4, y + 2, 7, 7);
+        canvas_draw_frame(canvas, 3, y + 2, 7, 7);
         if(shown) {
-            canvas_draw_line(canvas, 6, y + 4, 8, y + 6);
-            canvas_draw_line(canvas, 8, y + 4, 6, y + 6);
+            canvas_draw_line(canvas, 5, y + 4, 7, y + 6);
+            canvas_draw_line(canvas, 7, y + 4, 5, y + 6);
         }
-        canvas_draw_str(canvas, 15, y + 9, info->label);
-
-        // Position of the focused item, right aligned clear of the scrollbar
-        if(i == model->selected) {
-            char position[8];
-            snprintf(
-                position,
-                sizeof(position),
-                "%u/%u",
-                (unsigned)(i + 1),
-                (unsigned)DESKTOP_HOME_ITEM_COUNT);
-            canvas_draw_str_aligned(canvas, 120, y + 9, AlignRight, AlignBottom, position);
-        }
+        furi_string_set(label, info->label);
+        elements_string_fit_width(canvas, label, 46);
+        canvas_draw_str(canvas, 13, y + 9, furi_string_get_cstr(label));
     }
+    furi_string_free(label);
 
     canvas_set_color(canvas, ColorBlack);
-    elements_scrollbar_pos(canvas, 128, 0, 50, model->selected, DESKTOP_HOME_ITEM_COUNT);
+    elements_scrollbar_pos(
+        canvas,
+        64,
+        HOME_SCREEN_LIST_Y,
+        HOME_SCREEN_ROWS * HOME_SCREEN_ROW_HEIGHT,
+        model->selected,
+        DESKTOP_HOME_ITEM_COUNT);
 
-    // Hint bar for the focused row
+    // Key hints for the focused row
     const uint8_t id = settings->home_order[model->selected];
     const bool shown = settings->home_visible_mask & DESKTOP_HOME_ITEM_BIT(id);
-    canvas_draw_box(canvas, 0, HOME_SCREEN_BAR_Y, 128, 64 - HOME_SCREEN_BAR_Y);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_icon(canvas, 2, HOME_SCREEN_BAR_Y + 2, &I_ButtonCenter_7x7);
-    canvas_draw_str(canvas, 11, 62, shown ? "Hide" : "Show");
-    canvas_draw_icon(canvas, 40, HOME_SCREEN_BAR_Y + 2, &I_ButtonLeft_4x7);
-    canvas_draw_icon(canvas, 46, HOME_SCREEN_BAR_Y + 2, &I_ButtonRight_4x7);
-    canvas_draw_str(canvas, 53, 62, "Move");
-    canvas_draw_str_aligned(canvas, 126, 62, AlignRight, AlignBottom, "Hold Reset");
+    canvas_draw_line(canvas, 4, HOME_SCREEN_HINT_Y - 3, 59, HOME_SCREEN_HINT_Y - 3);
+    canvas_draw_icon(canvas, 4, HOME_SCREEN_HINT_Y, &I_ButtonCenter_7x7);
+    canvas_draw_str(canvas, 14, HOME_SCREEN_HINT_Y + 7, shown ? "Hide" : "Show");
+    canvas_draw_icon(canvas, 4, HOME_SCREEN_HINT_Y + 9, &I_ButtonLeft_4x7);
+    canvas_draw_icon(canvas, 9, HOME_SCREEN_HINT_Y + 9, &I_ButtonRight_4x7);
+    canvas_draw_str(canvas, 14, HOME_SCREEN_HINT_Y + 16, "Move");
+    canvas_draw_str(canvas, 4, HOME_SCREEN_HINT_Y + 25, "Hold OK: reset");
 }
 
 static void home_screen_swap(DesktopSettings* settings, size_t a, size_t b) {
@@ -155,6 +159,7 @@ DesktopSettingsViewHomeScreen* desktop_settings_view_home_screen_alloc(void) {
     DesktopSettingsViewHomeScreen* instance = malloc(sizeof(DesktopSettingsViewHomeScreen));
     instance->view = view_alloc();
     view_set_context(instance->view, instance);
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_allocate_model(
         instance->view, ViewModelTypeLocking, sizeof(DesktopSettingsViewHomeScreenModel));
     view_set_draw_callback(instance->view, home_screen_draw);

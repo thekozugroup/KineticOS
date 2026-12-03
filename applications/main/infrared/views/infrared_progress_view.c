@@ -145,6 +145,8 @@ bool infrared_progress_view_input_callback(InputEvent* event, void* context) {
 InfraredProgressView* infrared_progress_view_alloc(void) {
     InfraredProgressView* instance = malloc(sizeof(InfraredProgressView));
     instance->view = view_alloc();
+    // KineticOS: drawn as a 63 px wide card, portrait like its button panel
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_allocate_model(instance->view, ViewModelTypeLocking, sizeof(InfraredProgressViewModel));
     InfraredProgressViewModel* model = view_get_model(instance->view);
     model->progress = 0;

@@ -12,38 +12,6 @@ typedef struct {
     U2fViewMsg display_msg;
 } U2fModel;
 
-static void u2f_view_draw_callback(Canvas* canvas, void* _model) {
-    U2fModel* model = _model;
-
-    canvas_draw_icon(canvas, 8, 14, &I_Drive_112x35);
-    canvas_set_font(canvas, FontSecondary);
-
-    if(model->display_msg == U2fMsgNotConnected) {
-        canvas_draw_icon(canvas, 22, 15, &I_Connect_me_62x31);
-        canvas_draw_str_aligned(
-            canvas, 128 / 2, 3, AlignCenter, AlignTop, "Connect me to computer");
-    } else if(model->display_msg == U2fMsgIdle) {
-        canvas_draw_icon(canvas, 22, 15, &I_Connected_62x31);
-        canvas_draw_str_aligned(canvas, 128 / 2, 3, AlignCenter, AlignTop, "Connected!");
-    } else if(model->display_msg == U2fMsgRegister) {
-        elements_button_center(canvas, "OK");
-        canvas_draw_icon(canvas, 22, 15, &I_Auth_62x31);
-        canvas_draw_str_aligned(canvas, 128 / 2, 3, AlignCenter, AlignTop, "Press OK to register");
-    } else if(model->display_msg == U2fMsgAuth) {
-        elements_button_center(canvas, "OK");
-        canvas_draw_icon(canvas, 22, 15, &I_Auth_62x31);
-        canvas_draw_str_aligned(
-            canvas, 128 / 2, 3, AlignCenter, AlignTop, "Press OK to authenticate");
-    } else if(model->display_msg == U2fMsgSuccess) {
-        canvas_draw_icon(canvas, 22, 15, &I_Connected_62x31);
-        canvas_draw_str_aligned(
-            canvas, 128 / 2, 3, AlignCenter, AlignTop, "Authentication successful!");
-    } else if(model->display_msg == U2fMsgError) {
-        canvas_draw_icon(canvas, 22, 15, &I_Error_62x31);
-        canvas_draw_str_aligned(canvas, 128 / 2, 3, AlignCenter, AlignTop, "Certificate error");
-    }
-}
-
 #define U2F_KEY_MARGIN       4
 #define U2F_KEY_COLUMN       56
 #define U2F_KEY_CHIP_Y       24
@@ -141,12 +109,10 @@ U2fView* u2f_view_alloc(bool kinetic_key) {
     u2f->view = view_alloc();
     view_allocate_model(u2f->view, ViewModelTypeLocking, sizeof(U2fModel));
     view_set_context(u2f->view, u2f);
-    if(kinetic_key) {
-        view_set_orientation(u2f->view, ViewOrientationVertical);
-        view_set_draw_callback(u2f->view, u2f_view_draw_security_key);
-    } else {
-        view_set_draw_callback(u2f->view, u2f_view_draw_callback);
-    }
+    // Stock and Kinetic launches share the portrait security key screen
+    UNUSED(kinetic_key);
+    view_set_orientation(u2f->view, ViewOrientationVertical);
+    view_set_draw_callback(u2f->view, u2f_view_draw_security_key);
     view_set_input_callback(u2f->view, u2f_view_input_callback);
 
     return u2f;

@@ -3,13 +3,7 @@
 typedef enum {
     DesktopMainEventLock,
     DesktopMainEventOpenLockMenu,
-    DesktopMainEventOpenArchive,
-    DesktopMainEventOpenFavoriteLeftShort,
-    DesktopMainEventOpenFavoriteLeftLong,
-    DesktopMainEventOpenFavoriteRightShort,
-    DesktopMainEventOpenFavoriteRightLong,
     DesktopMainEventOpenMenu,
-    DesktopMainEventOpenDebug,
     DesktopMainEventOpenPowerOff,
     DesktopMainEventReadNfc,
     DesktopMainEventReadRfid,
@@ -22,12 +16,10 @@ typedef enum {
     DesktopMainEventOpenStockIbutton,
     DesktopMainEventOpenStockGpio,
     DesktopMainEventOpenStockApps,
-    DesktopMainEventOpenLegacyDesktop,
     DesktopMainEventOpenLauncher,
-
-    DesktopDummyEventOpenLeft,
-    DesktopDummyEventOpenDown,
-    DesktopDummyEventOpenOk,
+    DesktopMainEventOpenAdvancedPage,
+    DesktopMainEventRotateLauncher,
+    DesktopMainEventReloadLauncherView,
 
     DesktopLockedEventUnlocked,
     DesktopLockedEventUpdate,
@@ -40,20 +32,11 @@ typedef enum {
 
     DesktopPinTimeoutExit,
 
-    DesktopDebugEventDeed,
-    DesktopDebugEventWrongDeed,
-    DesktopDebugEventSaveState,
-    DesktopDebugEventExit,
-
     DesktopLockMenuEventLock,
     DesktopLockMenuEventDummyModeOn,
     DesktopLockMenuEventDummyModeOff,
     DesktopLockMenuEventStealthModeOn,
     DesktopLockMenuEventStealthModeOff,
-
-    DesktopAnimationEventCheckAnimation,
-    DesktopAnimationEventNewIdleAnimation,
-    DesktopAnimationEventInteractAnimation,
 
     DesktopSlideshowCompleted,
     DesktopSlideshowPoweroff,

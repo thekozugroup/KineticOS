@@ -19,20 +19,25 @@ typedef struct {
 static void infrared_debug_view_draw_callback(Canvas* canvas, void* model) {
     InfraredDebugViewModel* debug_view_model = model;
 
+    // KineticOS portrait (64 x 128): title + rule, decoded signal centered
     canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 64, 0, AlignCenter, AlignTop, "INFRARED monitor\n");
-    canvas_set_font(canvas, FontKeyboard);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "IR monitor");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+    // Secondary font keeps "A:0x12345678" inside the 64 px width
+    canvas_set_font(canvas, FontSecondary);
 
     if(strlen(debug_view_model->text)) {
         elements_multiline_text_aligned(
-            canvas, 64, 43, AlignCenter, AlignCenter, debug_view_model->text);
+            canvas, 32, 70, AlignCenter, AlignCenter, debug_view_model->text);
     }
 }
 
 InfraredDebugView* infrared_debug_view_alloc(void) {
     InfraredDebugView* debug_view = malloc(sizeof(InfraredDebugView));
     debug_view->view = view_alloc();
+    view_set_orientation(debug_view->view, ViewOrientationVertical);
     view_allocate_model(debug_view->view, ViewModelTypeLocking, sizeof(InfraredDebugViewModel));
     view_set_draw_callback(debug_view->view, infrared_debug_view_draw_callback);
     view_set_context(debug_view->view, debug_view);

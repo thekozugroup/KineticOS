@@ -217,6 +217,8 @@ static void krf_switch_format(KineticRf* app, bool forward) {
 
 static void krf_enter_locked(KineticRf* app, uint32_t frequency) {
     krf_engines_stop(app);
+    /* A new lock drops the previous RAW capture instead of holding it. */
+    kinetic_rf_raw_release(app);
 
     if(!kinetic_rf_frequency_valid(app, frequency)) frequency = KRF_DEFAULT_FREQ;
     /* The scan thread is stopped, so its floors are safe to read. */

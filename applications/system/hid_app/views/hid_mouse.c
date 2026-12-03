@@ -3,6 +3,7 @@
 #include "../hid.h"
 
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidMouse"
 
@@ -22,86 +23,79 @@ typedef struct {
     bool connected;
 } HidMouseModel;
 
+// Portrait D-pad: the stock pad shifted into the 64 px column
+#define MOUSE_X(x) ((x) - 56)
+#define MOUSE_Y(y) ((y) + 13)
+
 static void hid_mouse_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidMouseModel* model = context;
 
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
-    } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-    }
-#endif
-
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "Mouse");
-    canvas_set_font(canvas, FontSecondary);
-
-    if(model->left_mouse_held == true) {
-        elements_multiline_text_aligned(canvas, 0, 62, AlignLeft, AlignBottom, "Selecting...");
-    } else {
-        canvas_draw_icon(canvas, 0, 54, &I_Pin_back_arrow_10x8);
-        canvas_set_font(canvas, FontSecondary);
-        elements_multiline_text_aligned(canvas, 13, 62, AlignLeft, AlignBottom, "Hold to exit");
-    }
+    hid_kinetic_header(canvas, "Mouse", model->connected);
 
     // Keypad circles
-    canvas_draw_icon(canvas, 63, 9, &I_Dpad_49x46);
+    canvas_draw_icon(canvas, MOUSE_X(63), MOUSE_Y(9), &I_Dpad_49x46);
 
     // Up
     if(model->up_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 81, 10, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MOUSE_X(81), MOUSE_Y(10), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 84, 12, &I_Pin_arrow_up_7x9);
+    canvas_draw_icon(canvas, MOUSE_X(84), MOUSE_Y(12), &I_Pin_arrow_up_7x9);
     canvas_set_color(canvas, ColorBlack);
 
     // Down
     if(model->down_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 81, 41, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MOUSE_X(81), MOUSE_Y(41), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 84, 43, &I_Pin_arrow_down_7x9);
+    canvas_draw_icon(canvas, MOUSE_X(84), MOUSE_Y(43), &I_Pin_arrow_down_7x9);
     canvas_set_color(canvas, ColorBlack);
 
     // Left
     if(model->left_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 65, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MOUSE_X(65), MOUSE_Y(25), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 67, 28, &I_Pin_arrow_left_9x7);
+    canvas_draw_icon(canvas, MOUSE_X(67), MOUSE_Y(28), &I_Pin_arrow_left_9x7);
     canvas_set_color(canvas, ColorBlack);
 
     // Right
     if(model->right_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 97, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MOUSE_X(97), MOUSE_Y(25), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 99, 28, &I_Pin_arrow_right_9x7);
+    canvas_draw_icon(canvas, MOUSE_X(99), MOUSE_Y(28), &I_Pin_arrow_right_9x7);
     canvas_set_color(canvas, ColorBlack);
 
-    // Ok
+    // Ok: left click
     if(model->left_mouse_pressed) {
-        canvas_draw_icon(canvas, 81, 26, &I_Ok_btn_pressed_13x12);
+        canvas_draw_icon(canvas, MOUSE_X(81), MOUSE_Y(26), &I_Ok_btn_pressed_13x12);
     } else {
-        canvas_draw_icon(canvas, 83, 27, &I_Left_mouse_icon_9x10);
+        canvas_draw_icon(canvas, MOUSE_X(83), MOUSE_Y(27), &I_Left_mouse_icon_9x10);
     }
 
-    // Back
-    if(model->right_mouse_pressed) {
-        canvas_draw_icon(canvas, 108, 49, &I_Ok_btn_pressed_13x12);
+    // What each key does
+    hid_kinetic_legend(canvas, 72, "OK", "Click");
+    hid_kinetic_legend(canvas, 84, "Hold OK", "Drag");
+
+    // Back: right click, filled while pressed
+    hid_kinetic_pill(canvas, 97, 13, model->right_mouse_pressed, "Back: R-click");
+
+    if(model->left_mouse_held) {
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(
+            canvas, HID_KINETIC_MARGIN, HID_KINETIC_FOOTER_Y + 6, AlignLeft, AlignCenter, "Selecting...");
     } else {
-        canvas_draw_icon(canvas, 110, 50, &I_Right_mouse_icon_9x10);
+        hid_kinetic_footer(canvas, "Hold");
     }
 }
 
@@ -205,6 +199,7 @@ HidMouse* hid_mouse_alloc(Hid* hid) {
     HidMouse* hid_mouse = malloc(sizeof(HidMouse));
     hid_mouse->view = view_alloc();
     hid_mouse->hid = hid;
+    view_set_orientation(hid_mouse->view, ViewOrientationVertical);
     view_set_context(hid_mouse->view, hid_mouse);
     view_allocate_model(hid_mouse->view, ViewModelTypeLocking, sizeof(HidMouseModel));
     view_set_draw_callback(hid_mouse->view, hid_mouse_draw_callback);

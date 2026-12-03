@@ -2,6 +2,7 @@
 #include "../gpio_items.h"
 
 #include <gui/elements.h>
+#include <assets_icons.h>
 
 struct GpioTest {
     View* view;
@@ -20,18 +21,38 @@ static bool gpio_test_process_ok(GpioTest* gpio_test, InputEvent* event);
 
 static void gpio_test_draw_callback(Canvas* canvas, void* _model) {
     GpioTestModel* model = _model;
+    const size_t count = gpio_items_get_count(model->gpio_items);
+
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+
+    // Heading: left-aligned title and rule
     canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 64, 2, AlignCenter, AlignTop, "GPIO Output Mode Test");
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Pin Test");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
     canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(
-        canvas, 64, 16, AlignCenter, AlignTop, "Press < or > to change pin");
-    elements_multiline_text_aligned(
+    canvas_draw_str_aligned(canvas, 32, 22, AlignCenter, AlignTop, "Hold OK to");
+    canvas_draw_str_aligned(canvas, 32, 32, AlignCenter, AlignTop, "drive it high");
+
+    // Selected pin in a pill, with arrows when more pins sit either side
+    canvas_draw_rframe(canvas, 2, 52, 60, 22, 4);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(
         canvas,
-        64,
         32,
+        63,
         AlignCenter,
-        AlignTop,
+        AlignCenter,
         gpio_items_get_pin_name(model->gpio_items, model->pin_idx));
+    if(model->pin_idx > 0) canvas_draw_icon(canvas, 6, 60, &I_ButtonLeft_4x7);
+    if(model->pin_idx < count) canvas_draw_icon(canvas, 54, 60, &I_ButtonRight_4x7);
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 32, 80, AlignCenter, AlignTop, "< > pick a pin");
+
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionConfirm_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 static bool gpio_test_input_callback(InputEvent* event, void* context) {
@@ -117,6 +138,7 @@ GpioTest* gpio_test_alloc(GPIOItems* gpio_items) {
         gpio_test->view, GpioTestModel * model, { model->gpio_items = gpio_items; }, false);
 
     view_set_context(gpio_test->view, gpio_test);
+    view_set_orientation(gpio_test->view, ViewOrientationVertical);
     view_set_draw_callback(gpio_test->view, gpio_test_draw_callback);
     view_set_input_callback(gpio_test->view, gpio_test_input_callback);
 

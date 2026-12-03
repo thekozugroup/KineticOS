@@ -6,9 +6,12 @@
 #include <assets_icons.h>
 #include <m-array.h>
 
+// KineticOS portrait layout (64 x 128)
 #define FRAME_HEIGHT 12
-#define MAX_LEN_PX   111
-#define MENU_ITEMS   4u
+#define MAX_LEN_PX   44
+#define MENU_ITEMS   6u
+#define LIST_Y       34
+#define RSSI_Y       29
 #define UNLOCK_CNT   3
 
 #define SUBGHZ_RAW_THRESHOLD_MIN -90.0f
@@ -117,17 +120,23 @@ static void subghz_view_receiver_update_offset(SubGhzViewReceiver* subghz_receiv
         subghz_receiver->view,
         SubGhzViewReceiverModel * model,
         {
-            size_t history_item = model->history_item;
-            uint16_t bounds = history_item > 3 ? 2 : history_item;
+            const int32_t items = model->history_item;
+            const int32_t rows = MENU_ITEMS;
+            const int32_t idx = model->idx;
+            int32_t offset = model->list_offset;
 
-            if(history_item > 3 && model->idx >= (int16_t)(history_item - 1)) {
-                model->list_offset = model->idx - 3;
-            } else if(model->list_offset < model->idx - bounds) {
-                model->list_offset =
-                    CLAMP(model->list_offset + 1, (int16_t)(history_item - bounds), 0);
-            } else if(model->list_offset > model->idx - bounds) {
-                model->list_offset = CLAMP(model->idx - 1, (int16_t)(history_item - bounds), 0);
+            if(items <= rows) {
+                offset = 0;
+            } else {
+                // Keep one row of context above and below the cursor
+                if(idx - offset < 1) {
+                    offset = idx - 1;
+                } else if(idx - offset > rows - 2) {
+                    offset = idx - (rows - 2);
+                }
+                offset = CLAMP(offset, items - rows, 0);
             }
+            model->list_offset = offset;
         },
         true);
 }
@@ -186,104 +195,118 @@ void subghz_view_receiver_set_radio_device_type(
 
 static void subghz_view_receiver_draw_frame(Canvas* canvas, uint16_t idx, bool scrollbar) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 0, 0 + idx * FRAME_HEIGHT, scrollbar ? 122 : 127, FRAME_HEIGHT);
-
+    canvas_draw_rbox(
+        canvas, 2, LIST_Y + idx * FRAME_HEIGHT, scrollbar ? 57 : 60, FRAME_HEIGHT, 4);
     canvas_set_color(canvas, ColorWhite);
-    canvas_draw_dot(canvas, 0, 0 + idx * FRAME_HEIGHT);
-    canvas_draw_dot(canvas, 1, 0 + idx * FRAME_HEIGHT);
-    canvas_draw_dot(canvas, 0, (0 + idx * FRAME_HEIGHT) + 1);
-
-    canvas_draw_dot(canvas, 0, (0 + idx * FRAME_HEIGHT) + 11);
-    canvas_draw_dot(canvas, scrollbar ? 121 : 126, 0 + idx * FRAME_HEIGHT);
-    canvas_draw_dot(canvas, scrollbar ? 121 : 126, (0 + idx * FRAME_HEIGHT) + 11);
 }
 
 static void subghz_view_rssi_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
-    for(uint8_t i = 1; i < model->u_rssi; i++) {
+    const uint8_t max = 56;
+    for(uint8_t i = 1; i < model->u_rssi && i < max; i++) {
         if(i % 5) {
-            canvas_draw_dot(canvas, 46 + i, 52);
-            canvas_draw_dot(canvas, 47 + i, 53);
-            canvas_draw_dot(canvas, 46 + i, 54);
+            canvas_draw_dot(canvas, 3 + i, RSSI_Y);
+            canvas_draw_dot(canvas, 4 + i, RSSI_Y + 1);
+            canvas_draw_dot(canvas, 3 + i, RSSI_Y + 2);
         }
     }
+}
+
+static void subghz_view_receiver_draw_pill(Canvas* canvas, const Icon* icon, const char* label) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rbox(canvas, 2, 115, 60, 12, 4);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_icon(canvas, 6, 118, icon);
+    canvas_draw_str_aligned(canvas, 14, 121, AlignLeft, AlignCenter, label);
+    canvas_set_color(canvas, ColorBlack);
 }
 
 void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
+
+    // Header: frequency + antenna, rule at y = 15
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(
+        canvas, 4, 12, AlignLeft, AlignBottom, furi_string_get_cstr(model->frequency_str));
+    if(model->device_type == SubGhzRadioDeviceTypeInternal) {
+        canvas_draw_icon(canvas, 51, 2, &I_Internal_ant_1_9x11);
+    } else {
+        canvas_draw_icon(canvas, 51, 2, &I_External_ant_1_9x11);
+    }
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    // Status line: preset and history count, or lock state
     canvas_set_font(canvas, FontSecondary);
+    switch(model->bar_show) {
+    case SubGhzViewReceiverBarShowLock:
+        canvas_draw_icon(canvas, 4, 18, &I_Lock_7x8);
+        canvas_draw_str_aligned(canvas, 14, 18, AlignLeft, AlignTop, "Locked");
+        break;
+    case SubGhzViewReceiverBarShowUnlock:
+        canvas_draw_icon(canvas, 4, 18, &I_Unlock_7x8);
+        canvas_draw_str_aligned(canvas, 14, 18, AlignLeft, AlignTop, "Unlocked");
+        break;
+    default:
+        canvas_draw_str_aligned(
+            canvas, 4, 18, AlignLeft, AlignTop, furi_string_get_cstr(model->preset_str));
+        canvas_draw_str_aligned(
+            canvas, 59, 18, AlignRight, AlignTop, furi_string_get_cstr(model->history_stat_str));
+        break;
+    }
 
-    elements_button_left(canvas, "Config");
+    subghz_view_rssi_draw(canvas, model);
 
-    bool scrollbar = model->history_item > 4;
-    FuriString* str_buff;
-    str_buff = furi_string_alloc();
-
-    SubGhzReceiverMenuItem* item_menu;
+    // Signal list
+    bool scrollbar = model->history_item > MENU_ITEMS;
+    FuriString* str_buff = furi_string_alloc();
 
     for(size_t i = 0; i < MIN(model->history_item, MENU_ITEMS); ++i) {
         size_t idx = CLAMP((uint16_t)(i + model->list_offset), model->history_item, 0);
-        item_menu = SubGhzReceiverMenuItemArray_get(model->history->data, idx);
+        SubGhzReceiverMenuItem* item_menu =
+            SubGhzReceiverMenuItemArray_get(model->history->data, idx);
         furi_string_set(str_buff, item_menu->item_str);
-        elements_string_fit_width(canvas, str_buff, scrollbar ? MAX_LEN_PX - 7 : MAX_LEN_PX);
+        elements_string_fit_width(canvas, str_buff, scrollbar ? MAX_LEN_PX - 3 : MAX_LEN_PX);
         if(model->idx == idx) {
             subghz_view_receiver_draw_frame(canvas, i, scrollbar);
         } else {
             canvas_set_color(canvas, ColorBlack);
         }
-        canvas_draw_icon(canvas, 4, 2 + i * FRAME_HEIGHT, ReceiverItemIcons[item_menu->type]);
-        canvas_draw_str(canvas, 15, 9 + i * FRAME_HEIGHT, furi_string_get_cstr(str_buff));
+        canvas_draw_icon(
+            canvas, 5, LIST_Y + 2 + i * FRAME_HEIGHT, ReceiverItemIcons[item_menu->type]);
+        canvas_draw_str(canvas, 14, LIST_Y + 9 + i * FRAME_HEIGHT, furi_string_get_cstr(str_buff));
         furi_string_reset(str_buff);
     }
-    if(scrollbar) {
-        elements_scrollbar_pos(canvas, 128, 0, 49, model->idx, model->history_item);
-    }
     furi_string_free(str_buff);
-
     canvas_set_color(canvas, ColorBlack);
+    if(scrollbar) {
+        elements_scrollbar_pos(
+            canvas, 64, LIST_Y, MENU_ITEMS * FRAME_HEIGHT, model->idx, model->history_item);
+    }
 
     if(model->history_item == 0) {
-        canvas_draw_icon(canvas, 0, 0, &I_Scanning_short_96x52);
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str(canvas, 63, 44, "Scanning...");
+        canvas_draw_str_aligned(canvas, 32, 60, AlignCenter, AlignTop, "Scanning");
         canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 32, 74, AlignCenter, AlignTop, "Signals show");
+        canvas_draw_str_aligned(canvas, 32, 84, AlignCenter, AlignTop, "up here");
     }
 
-    if(model->device_type == SubGhzRadioDeviceTypeInternal) {
-        canvas_draw_icon(canvas, 109, 0, &I_Internal_ant_1_9x11);
-    } else {
-        canvas_draw_icon(canvas, 109, 0, &I_External_ant_1_9x11);
+    if(model->bar_show == SubGhzViewReceiverBarShowToUnlockPress) {
+        // Unlock hint card over the list
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_box(canvas, 4, 40, 56, 50);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rframe(canvas, 4, 40, 56, 50, 4);
+        canvas_set_font(canvas, FontSecondary);
+        elements_multiline_text_aligned(
+            canvas, 32, 46, AlignCenter, AlignTop, "To unlock\npress Back\n3 times");
+        canvas_draw_icon(canvas, 12, 78, &I_Pin_back_arrow_10x8);
+        canvas_draw_icon(canvas, 27, 78, &I_Pin_back_arrow_10x8);
+        canvas_draw_icon(canvas, 42, 78, &I_Pin_back_arrow_10x8);
     }
 
-    subghz_view_rssi_draw(canvas, model);
-    switch(model->bar_show) {
-    case SubGhzViewReceiverBarShowLock:
-        canvas_draw_icon(canvas, 64, 56, &I_Lock_7x8);
-        canvas_draw_str(canvas, 74, 64, "Locked");
-        break;
-    case SubGhzViewReceiverBarShowToUnlockPress:
-        canvas_draw_str(canvas, 44, 64, furi_string_get_cstr(model->frequency_str));
-        canvas_draw_str(canvas, 79, 64, furi_string_get_cstr(model->preset_str));
-        canvas_draw_str(canvas, 97, 64, furi_string_get_cstr(model->history_stat_str));
-        canvas_set_font(canvas, FontSecondary);
-        elements_bold_rounded_frame(canvas, 14, 8, 99, 48);
-        elements_multiline_text(canvas, 65, 26, "To unlock\npress:");
-        canvas_draw_icon(canvas, 65, 42, &I_Pin_back_arrow_10x8);
-        canvas_draw_icon(canvas, 80, 42, &I_Pin_back_arrow_10x8);
-        canvas_draw_icon(canvas, 95, 42, &I_Pin_back_arrow_10x8);
-        canvas_draw_icon(canvas, 16, 13, &I_WarningDolphin_45x42);
-        canvas_draw_dot(canvas, 17, 61);
-        break;
-    case SubGhzViewReceiverBarShowUnlock:
-        canvas_draw_icon(canvas, 64, 56, &I_Unlock_7x8);
-        canvas_draw_str(canvas, 74, 64, "Unlocked");
-        break;
-    default:
-        canvas_draw_str(canvas, 44, 64, furi_string_get_cstr(model->frequency_str));
-        canvas_draw_str(canvas, 79, 64, furi_string_get_cstr(model->preset_str));
-        canvas_draw_str(canvas, 97, 64, furi_string_get_cstr(model->history_stat_str));
-        break;
-    }
+    subghz_view_receiver_draw_pill(canvas, &I_ButtonLeft_4x7, "Config");
 }
 
 static void subghz_view_receiver_timer_callback(void* context) {
@@ -411,6 +434,8 @@ SubGhzViewReceiver* subghz_view_receiver_alloc(void) {
 
     // View allocation and configuration
     subghz_receiver->view = view_alloc();
+    // KineticOS: portrait screen
+    view_set_orientation(subghz_receiver->view, ViewOrientationVertical);
 
     subghz_receiver->lock = false;
     subghz_receiver->lock_count = 0;

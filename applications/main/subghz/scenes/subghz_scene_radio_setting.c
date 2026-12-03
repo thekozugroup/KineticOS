@@ -2,10 +2,25 @@
 #include <lib/toolbox/value_index.h>
 #include <applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h>
 #include <lib/subghz/devices/cc1101_int/cc1101_int_interconnect.h>
+#include <furi_hal_region.h>
 
 enum SubGhzRadioSettingIndex {
     SubGhzRadioSettingIndexDevice,
 };
+
+/* KineticOS: the transmit region gate. Opening it treats every frequency as
+ * one worldwide band; the operator is responsible for local regulations. */
+#define TX_RULES_COUNT 2
+const char* const tx_rules_text[TX_RULES_COUNT] = {
+    "Free",
+    "Regulated",
+};
+
+static void subghz_scene_radio_settings_set_tx_rules(VariableItem* item) {
+    uint8_t index = variable_item_get_current_value_index(item);
+    variable_item_set_current_value_text(item, tx_rules_text[index]);
+    furi_hal_region_tx_unlock_set(index == 0);
+}
 
 #define RADIO_DEVICE_COUNT 2
 const char* const radio_device_text[RADIO_DEVICE_COUNT] = {
@@ -66,6 +81,13 @@ void subghz_scene_radio_settings_on_enter(void* context) {
         subghz_txrx_radio_device_get(subghz->txrx), radio_device_value, value_count_device);
     variable_item_set_current_value_index(item, value_index);
     variable_item_set_current_value_text(item, radio_device_text[value_index]);
+
+    item = variable_item_list_add(
+        subghz->variable_item_list, "TX Rules", TX_RULES_COUNT,
+        subghz_scene_radio_settings_set_tx_rules, NULL);
+    value_index = furi_hal_region_tx_unlock_enabled() ? 0 : 1;
+    variable_item_set_current_value_index(item, value_index);
+    variable_item_set_current_value_text(item, tx_rules_text[value_index]);
 
     view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdVariableItemList);
 }

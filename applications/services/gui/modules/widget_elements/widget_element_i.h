@@ -32,6 +32,17 @@ struct WidgetElement {
 
     // pointer to widget that hold our element
     Widget* parent;
+
+    // KineticOS portrait reflow (64 x 128 canvas). Draws the element inside the
+    // portrait column with its top at y and returns the y below it. NULL means
+    // the element is decorative and skipped when landscape content is reflowed.
+    int32_t (*draw_portrait)(Canvas* canvas, WidgetElement* element, int32_t y, int32_t bottom);
+
+    // Filled in by widget.c: authored position (reflow sort key) and role
+    uint8_t origin_x;
+    uint8_t origin_y;
+    bool is_button;
+    GuiButtonType button_type;
 };
 
 /** Create multi string element */

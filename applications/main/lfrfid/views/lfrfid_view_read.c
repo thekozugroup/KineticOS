@@ -107,7 +107,7 @@ static void lfrfid_view_read_draw_portrait(Canvas* canvas, LfRfidReadViewModel* 
     }
 
     const char* line_1 = "Hold card to";
-    const char* line_2 = "Flipper's back";
+    const char* line_2 = "Kinetic's back";
     if(sense == LfRfidReadSenseCard) {
         line_1 = "Reading...";
         line_2 = "Don't move";

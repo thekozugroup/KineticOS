@@ -2,6 +2,7 @@
 #include <furi.h>
 #include <gui/elements.h>
 #include <assets_icons.h>
+#include <gui/modules/kinetic_portrait.h>
 
 struct PowerOff {
     View* view;
@@ -17,26 +18,21 @@ static void power_off_draw_callback(Canvas* canvas, void* _model) {
     PowerOffModel* model = _model;
     char buff[32];
 
-    canvas_set_color(canvas, ColorBlack);
+    canvas_clear(canvas);
+    kinetic_portrait_header(canvas, "Battery low");
+    canvas_draw_icon(canvas, 6, 22, &I_BatteryBody_52x28);
+
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 1, AlignCenter, AlignTop, "Battery low!");
-    canvas_draw_icon(canvas, 0, 18, &I_BatteryBody_52x28);
-    canvas_draw_icon(canvas, 16, 25, &I_FaceNopower_29x14);
-    elements_bubble(canvas, 54, 17, 70, 30);
+    canvas_draw_str_aligned(canvas, 32, 56, AlignCenter, AlignTop, "Charge me");
 
     canvas_set_font(canvas, FontSecondary);
     if(model->response == PowerOffResponseDefault) {
-        snprintf(buff, sizeof(buff), "Charge me!\nOff in %lus!", model->time_left_sec);
-        elements_multiline_text_aligned(canvas, 70, 23, AlignLeft, AlignTop, buff);
-
-        elements_button_left(canvas, "Cancel");
-        elements_button_center(canvas, "OK");
-        elements_button_right(canvas, "Hide");
+        snprintf(buff, sizeof(buff), "Off in %lus", model->time_left_sec);
+        canvas_draw_str_aligned(canvas, 32, 69, AlignCenter, AlignTop, buff);
+        kinetic_portrait_buttons(canvas, "Cancel", "Off now", "Hide");
     } else {
-        snprintf(buff, sizeof(buff), "Charge me!\nDon't forget!");
-        elements_multiline_text_aligned(canvas, 70, 23, AlignLeft, AlignTop, buff);
-
-        canvas_draw_str_aligned(canvas, 64, 60, AlignCenter, AlignBottom, "Hold a second...");
+        canvas_draw_str_aligned(canvas, 32, 69, AlignCenter, AlignTop, "Don't forget!");
+        canvas_draw_str_aligned(canvas, 32, 100, AlignCenter, AlignTop, "Hold a second...");
     }
 }
 
@@ -68,6 +64,7 @@ PowerOff* power_off_alloc(void) {
     power_off->view = view_alloc();
     view_allocate_model(power_off->view, ViewModelTypeLocking, sizeof(PowerOffModel));
     view_set_context(power_off->view, power_off);
+    view_set_orientation(power_off->view, ViewOrientationVertical);
     view_set_draw_callback(power_off->view, power_off_draw_callback);
     view_set_input_callback(power_off->view, power_off_input_callback);
 

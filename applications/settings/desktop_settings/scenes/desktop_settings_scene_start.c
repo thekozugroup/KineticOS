@@ -10,8 +10,8 @@ typedef enum {
     DesktopSettingsPinSetup,
     DesktopSettingsAutoLockDelay,
     DesktopSettingsClockDisplay,
-    DesktopSettingsFavoriteApps,
-    DesktopSettingsHappyMode,
+    // KineticOS: "Set Quick Access Apps" and "Happy Mode" rows retired. The
+    // favorite_apps/dummy_apps fields in DesktopSettings are kept unchanged.
 } DesktopSettingsEntry;
 
 #define AUTO_LOCK_DELAY_COUNT 6
@@ -109,10 +109,6 @@ void desktop_settings_scene_start_on_enter(void* context) {
     variable_item_set_current_value_index(item, value_index);
     variable_item_set_current_value_text(item, clock_enable_text[value_index]);
 
-    variable_item_list_add(variable_item_list, "Set Quick Access Apps", 1, NULL, NULL);
-
-    variable_item_list_add(variable_item_list, "Happy Mode", 1, NULL, NULL);
-
     variable_item_list_set_enter_callback(
         variable_item_list, desktop_settings_scene_start_var_list_enter_callback, app);
 
@@ -131,14 +127,6 @@ bool desktop_settings_scene_start_on_event(void* context, SceneManagerEvent even
 
         case DesktopSettingsPinSetup:
             scene_manager_next_scene(app->scene_manager, DesktopSettingsAppScenePinMenu);
-            break;
-
-        case DesktopSettingsFavoriteApps:
-            scene_manager_next_scene(app->scene_manager, DesktopSettingsAppSceneQuickAppsMenu);
-            break;
-
-        case DesktopSettingsHappyMode:
-            scene_manager_next_scene(app->scene_manager, DesktopSettingsAppSceneHappyMode);
             break;
 
         default:

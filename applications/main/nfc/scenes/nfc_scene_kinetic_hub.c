@@ -8,6 +8,7 @@ enum {
     NfcKineticHubIndexSaved,
     NfcKineticHubIndexEmulate,
     NfcKineticHubIndexAdd,
+    NfcKineticHubIndexUnlock,
     NfcKineticHubIndexTools,
 };
 
@@ -26,6 +27,7 @@ void nfc_scene_kinetic_hub_on_enter(void* context) {
     kinetic_list_add_item(list, "Saved");
     kinetic_list_add_item(list, "Emulate");
     kinetic_list_add_item(list, "Add");
+    kinetic_list_add_item(list, "Unlock");
     kinetic_list_add_item(list, "Tools");
     kinetic_list_set_selected(
         list, scene_manager_get_scene_state(nfc->scene_manager, NfcSceneKineticHub));
@@ -44,6 +46,7 @@ bool nfc_scene_kinetic_hub_on_event(void* context, SceneManagerEvent event) {
             nfc->kinetic_emulate = (event.event == NfcKineticHubIndexEmulate);
         }
         if(event.event == NfcKineticHubIndexRead) {
+            nfc->kinetic_unlock_after_read = false;
             scene_manager_next_scene(nfc->scene_manager, NfcSceneKineticRead);
             consumed = true;
         } else if(event.event == NfcKineticHubIndexSaved || event.event == NfcKineticHubIndexEmulate) {
@@ -53,6 +56,12 @@ bool nfc_scene_kinetic_hub_on_event(void* context, SceneManagerEvent event) {
             consumed = true;
         } else if(event.event == NfcKineticHubIndexAdd) {
             scene_manager_next_scene(nfc->scene_manager, NfcSceneSetType);
+            consumed = true;
+        } else if(event.event == NfcKineticHubIndexUnlock) {
+            // Always scan a fresh card: a card opened from Saved earlier must not
+            // be unlocked by mistake. The Card Found Unlock row targets a held card.
+            nfc->kinetic_unlock_after_read = true;
+            scene_manager_next_scene(nfc->scene_manager, NfcSceneKineticRead);
             consumed = true;
         } else if(event.event == NfcKineticHubIndexTools) {
             scene_manager_next_scene(nfc->scene_manager, NfcSceneExtraActions);

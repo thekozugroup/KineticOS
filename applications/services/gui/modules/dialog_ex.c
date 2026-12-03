@@ -1,6 +1,7 @@
 #include "dialog_ex.h"
 #include <gui/elements.h>
 #include <furi.h>
+#include "kinetic_portrait.h"
 
 struct DialogEx {
     View* view;
@@ -33,8 +34,74 @@ typedef struct {
     FuriString* right_text;
 } DialogExModel;
 
+// Portrait layout keeps small glyphs only; large landscape artwork is dropped
+#define DIALOG_EX_PORTRAIT_ICON_MAX_W (48)
+#define DIALOG_EX_PORTRAIT_ICON_MAX_H (32)
+
+/** Kinetic UI Kit dialog for the 64 x 128 portrait canvas:
+ *  title + rule, small icon, wrapped body, stacked pill buttons. */
+static void dialog_ex_draw_portrait(Canvas* canvas, DialogExModel* model) {
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+
+    const char* header = furi_string_get_cstr(model->header.text);
+    const char* text = furi_string_get_cstr(model->text.text);
+
+    int32_t y = 6;
+    if(furi_string_size(model->header.text)) {
+        y = kinetic_portrait_text(
+            canvas,
+            FontPrimary,
+            KINETIC_PORTRAIT_MARGIN,
+            4,
+            KINETIC_PORTRAIT_COLUMN,
+            40,
+            AlignLeft,
+            header);
+        canvas_draw_line(
+            canvas,
+            KINETIC_PORTRAIT_MARGIN,
+            y - 1,
+            KINETIC_PORTRAIT_WIDTH - KINETIC_PORTRAIT_MARGIN - 1,
+            y - 1);
+        y += 4;
+    }
+
+    const int32_t bottom = kinetic_portrait_buttons(
+                               canvas,
+                               furi_string_get_cstr(model->left_text),
+                               furi_string_get_cstr(model->center_text),
+                               furi_string_get_cstr(model->right_text)) -
+                           2;
+
+    const Icon* icon = model->icon.icon;
+    if(icon && icon_get_width(icon) <= DIALOG_EX_PORTRAIT_ICON_MAX_W &&
+       icon_get_height(icon) <= DIALOG_EX_PORTRAIT_ICON_MAX_H &&
+       y + icon_get_height(icon) < bottom) {
+        canvas_draw_icon(canvas, KINETIC_PORTRAIT_CENTER - icon_get_width(icon) / 2, y, icon);
+        y += icon_get_height(icon) + 4;
+    }
+
+    if(furi_string_size(model->text.text)) {
+        kinetic_portrait_text(
+            canvas,
+            FontSecondary,
+            KINETIC_PORTRAIT_MARGIN,
+            y,
+            KINETIC_PORTRAIT_COLUMN,
+            bottom,
+            AlignCenter,
+            text);
+    }
+}
+
 static void dialog_ex_view_draw_callback(Canvas* canvas, void* _model) {
     DialogExModel* model = _model;
+
+    if(kinetic_portrait_is_vertical(canvas)) {
+        dialog_ex_draw_portrait(canvas, model);
+        return;
+    }
 
     // Prepare canvas
     canvas_set_color(canvas, ColorBlack);
@@ -145,6 +212,8 @@ static bool dialog_ex_view_input_callback(InputEvent* event, void* context) {
 DialogEx* dialog_ex_alloc(void) {
     DialogEx* dialog_ex = malloc(sizeof(DialogEx));
     dialog_ex->view = view_alloc();
+    // KineticOS: dialogs always render in portrait with the Kinetic layout
+    view_set_orientation(dialog_ex->view, ViewOrientationVertical);
     view_set_context(dialog_ex->view, dialog_ex);
     view_allocate_model(dialog_ex->view, ViewModelTypeLocking, sizeof(DialogExModel));
     view_set_draw_callback(dialog_ex->view, dialog_ex_view_draw_callback);

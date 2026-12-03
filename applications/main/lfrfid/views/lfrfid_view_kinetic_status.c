@@ -53,6 +53,7 @@ typedef struct {
     FuriString* body;
     FuriString* hint;
     FuriString* footer_left;
+    FuriString* scratch; // Draw-time buffer, allocated once so drawing never mallocs
     FuriString* actions[LFRFID_KINETIC_STATUS_MAX_ACTIONS];
     size_t action_count;
     size_t selected;
@@ -155,7 +156,7 @@ static int32_t lfrfid_kinetic_status_draw_lines(
 
 static void lfrfid_kinetic_status_draw_callback(Canvas* canvas, void* _model) {
     LfRfidKineticStatusModel* model = _model;
-    FuriString* tmp = furi_string_alloc();
+    FuriString* tmp = model->scratch;
     const bool compact = model->action_count > 0;
 
     canvas_clear(canvas);
@@ -272,8 +273,6 @@ static void lfrfid_kinetic_status_draw_callback(Canvas* canvas, void* _model) {
     if(model->footer_right) {
         canvas_draw_icon(canvas, KSTATUS_FOOTER_RIGHT, KSTATUS_FOOTER_Y, model->footer_right);
     }
-
-    furi_string_free(tmp);
 }
 
 static void
@@ -395,6 +394,7 @@ LfRfidKineticStatus* lfrfid_kinetic_status_alloc(void) {
             model->body = furi_string_alloc();
             model->hint = furi_string_alloc();
             model->footer_left = furi_string_alloc();
+            model->scratch = furi_string_alloc();
             for(size_t i = 0; i < LFRFID_KINETIC_STATUS_MAX_ACTIONS; i++) {
                 model->actions[i] = furi_string_alloc();
             }
@@ -437,6 +437,7 @@ void lfrfid_kinetic_status_free(LfRfidKineticStatus* status) {
             furi_string_free(model->body);
             furi_string_free(model->hint);
             furi_string_free(model->footer_left);
+            furi_string_free(model->scratch);
             for(size_t i = 0; i < LFRFID_KINETIC_STATUS_MAX_ACTIONS; i++) {
                 furi_string_free(model->actions[i]);
             }

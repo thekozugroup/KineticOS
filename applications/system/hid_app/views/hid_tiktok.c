@@ -3,6 +3,7 @@
 #include <gui/elements.h>
 
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidTikTok"
 
@@ -21,78 +22,74 @@ typedef struct {
     bool is_cursor_set;
 } HidTikTokModel;
 
+// Portrait D-pad: the stock pad shifted into the 64 px column
+#define TIKTOK_X(x) ((x) - 68)
+#define TIKTOK_Y(y) ((y) + 13)
+
 static void hid_tiktok_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidTikTokModel* model = context;
 
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
-    } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-    }
-#endif
-
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "TikTok");
-    canvas_set_font(canvas, FontSecondary);
+    hid_kinetic_header(canvas, "TikTok", model->connected);
 
     // Keypad circles
-    canvas_draw_icon(canvas, 75, 9, &I_Dpad_49x46);
+    canvas_draw_icon(canvas, TIKTOK_X(75), TIKTOK_Y(9), &I_Dpad_49x46);
 
     // Up
     if(model->up_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 93, 10, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, TIKTOK_X(93), TIKTOK_Y(10), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 96, 12, &I_Arr_up_7x9);
+    canvas_draw_icon(canvas, TIKTOK_X(96), TIKTOK_Y(12), &I_Arr_up_7x9);
     canvas_set_color(canvas, ColorBlack);
 
     // Down
     if(model->down_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 93, 41, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, TIKTOK_X(93), TIKTOK_Y(41), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 96, 43, &I_Arr_dwn_7x9);
+    canvas_draw_icon(canvas, TIKTOK_X(96), TIKTOK_Y(43), &I_Arr_dwn_7x9);
     canvas_set_color(canvas, ColorBlack);
 
     // Left
     if(model->left_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 77, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, TIKTOK_X(77), TIKTOK_Y(25), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 81, 29, &I_Voldwn_6x6);
+    canvas_draw_icon(canvas, TIKTOK_X(81), TIKTOK_Y(29), &I_Voldwn_6x6);
     canvas_set_color(canvas, ColorBlack);
 
     // Right
     if(model->right_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 110, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, TIKTOK_X(110), TIKTOK_Y(25), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 112, 29, &I_Volup_8x6);
+    canvas_draw_icon(canvas, TIKTOK_X(112), TIKTOK_Y(29), &I_Volup_8x6);
     canvas_set_color(canvas, ColorBlack);
 
     // Ok
     if(model->ok_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 91, 24, &I_Like_pressed_17x16);
+        canvas_draw_icon(canvas, TIKTOK_X(91), TIKTOK_Y(24), &I_Like_pressed_17x16);
         canvas_set_bitmap_mode(canvas, false);
     } else {
-        canvas_draw_icon(canvas, 93, 27, &I_Like_def_13x11);
+        canvas_draw_icon(canvas, TIKTOK_X(93), TIKTOK_Y(27), &I_Like_def_13x11);
     }
-    // Exit
-    canvas_draw_icon(canvas, 0, 54, &I_Pin_back_arrow_10x8);
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(canvas, 13, 62, AlignLeft, AlignBottom, "Hold to exit");
+
+    // What each key does
+    hid_kinetic_legend(canvas, 72, "Up/Dn", "Scroll");
+    hid_kinetic_legend(canvas, 84, "L/R", "Volume");
+    hid_kinetic_legend(canvas, 96, "OK", "Like");
+
+    hid_kinetic_footer(canvas, "Hold");
 }
 
 static void hid_tiktok_reset_cursor(HidTikTok* hid_tiktok) {
@@ -211,6 +208,7 @@ HidTikTok* hid_tiktok_alloc(Hid* bt_hid) {
     HidTikTok* hid_tiktok = malloc(sizeof(HidTikTok));
     hid_tiktok->hid = bt_hid;
     hid_tiktok->view = view_alloc();
+    view_set_orientation(hid_tiktok->view, ViewOrientationVertical);
     view_set_context(hid_tiktok->view, hid_tiktok);
     view_allocate_model(hid_tiktok->view, ViewModelTypeLocking, sizeof(HidTikTokModel));
     view_set_draw_callback(hid_tiktok->view, hid_tiktok_draw_callback);

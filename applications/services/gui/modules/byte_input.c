@@ -3,6 +3,7 @@
 #include <gui/elements.h>
 #include <furi.h>
 #include <assets_icons.h>
+#include "kinetic_portrait.h"
 
 /** ByteInput type */
 struct ByteInput {
@@ -31,35 +32,52 @@ typedef struct {
     uint8_t first_visible_byte;
 } ByteInputModel;
 
-static const uint8_t keyboard_origin_x = 7;
-static const uint8_t keyboard_origin_y = 31;
-static const int8_t keyboard_row_count = 2;
+// KineticOS portrait hex keypad (64 x 128): four rows of four digits, then a
+// Delete / Save row. Key x/y are the top-left of each key cell.
+#define BYTE_INPUT_KEY_W      (13)
+#define BYTE_INPUT_KEY_H      (13)
+#define BYTE_INPUT_WIDE_KEY_W (28)
+#define BYTE_INPUT_FIELD_Y    (19)
+#define BYTE_INPUT_FIELD_H    (15)
+#define BYTE_INPUT_CELL_W     (14)
+#define BYTE_INPUT_FIELD_X    (4)
+
+static const int8_t keyboard_row_count = 5;
 static const uint8_t enter_symbol = '\r';
 static const uint8_t backspace_symbol = '\b';
-static const uint8_t max_drawable_bytes = 8;
+static const uint8_t max_drawable_bytes = 4;
 
 static const ByteInputKey keyboard_keys_row_1[] = {
-    {'0', 0, 12},
-    {'1', 11, 12},
-    {'2', 22, 12},
-    {'3', 33, 12},
-    {'4', 44, 12},
-    {'5', 55, 12},
-    {'6', 66, 12},
-    {'7', 77, 12},
-    {backspace_symbol, 103, 4},
+    {'0', 3, 51},
+    {'1', 18, 51},
+    {'2', 33, 51},
+    {'3', 48, 51},
 };
 
 static const ByteInputKey keyboard_keys_row_2[] = {
-    {'8', 0, 26},
-    {'9', 11, 26},
-    {'A', 22, 26},
-    {'B', 33, 26},
-    {'C', 44, 26},
-    {'D', 55, 26},
-    {'E', 66, 26},
-    {'F', 77, 26},
-    {enter_symbol, 95, 17},
+    {'4', 3, 65},
+    {'5', 18, 65},
+    {'6', 33, 65},
+    {'7', 48, 65},
+};
+
+static const ByteInputKey keyboard_keys_row_3[] = {
+    {'8', 3, 79},
+    {'9', 18, 79},
+    {'A', 33, 79},
+    {'B', 48, 79},
+};
+
+static const ByteInputKey keyboard_keys_row_4[] = {
+    {'C', 3, 93},
+    {'D', 18, 93},
+    {'E', 33, 93},
+    {'F', 48, 93},
+};
+
+static const ByteInputKey keyboard_keys_row_5[] = {
+    {backspace_symbol, 3, 110},
+    {enter_symbol, 33, 110},
 };
 
 /** Get row size
@@ -77,6 +95,15 @@ static uint8_t byte_input_get_row_size(uint8_t row_index) {
         break;
     case 2:
         row_size = COUNT_OF(keyboard_keys_row_2);
+        break;
+    case 3:
+        row_size = COUNT_OF(keyboard_keys_row_3);
+        break;
+    case 4:
+        row_size = COUNT_OF(keyboard_keys_row_4);
+        break;
+    case 5:
+        row_size = COUNT_OF(keyboard_keys_row_5);
         break;
     default:
         furi_crash();
@@ -100,6 +127,15 @@ static const ByteInputKey* byte_input_get_row(uint8_t row_index) {
         break;
     case 2:
         row = keyboard_keys_row_2;
+        break;
+    case 3:
+        row = keyboard_keys_row_3;
+        break;
+    case 4:
+        row = keyboard_keys_row_4;
+        break;
+    case 5:
+        row = keyboard_keys_row_5;
         break;
     default:
         furi_crash();
@@ -152,200 +188,90 @@ static char byte_input_get_nibble_text(uint8_t byte, bool high_nibble) {
 
 const char num_to_char[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'};
 
-/** Draw input box (common view)
+/** Draw the byte field: up to four bytes, focused byte framed, the active
+ *  nibble inverted. field_selected inverts the whole field.
  *
  * @param      canvas  The canvas
  * @param      model   The model
  */
 static void byte_input_draw_input(Canvas* canvas, ByteInputModel* model) {
-    const uint8_t text_x = 8;
-    const uint8_t text_y = 25;
-    const uint8_t text_y2 = 40;
-    const bool draw_index_line =
-        (model->selected_row == -2) &&
-        (model->first_visible_byte + MIN(model->bytes_count, max_drawable_bytes + 1) <= 100);
+    const bool field_selected = model->selected_row == -1;
+    const int32_t text_y = BYTE_INPUT_FIELD_Y + 11;
 
-    elements_slightly_rounded_frame(canvas, 6, 14, 116, 15);
+    canvas_set_color(canvas, ColorBlack);
+    if(field_selected) {
+        canvas_draw_rbox(canvas, 1, BYTE_INPUT_FIELD_Y, 62, BYTE_INPUT_FIELD_H, 4);
+        canvas_set_color(canvas, ColorWhite);
+    } else {
+        canvas_draw_rframe(canvas, 1, BYTE_INPUT_FIELD_Y, 62, BYTE_INPUT_FIELD_H, 4);
+    }
 
-    canvas_draw_icon(canvas, 2, 19, &I_ButtonLeftSmall_3x5);
-    canvas_draw_icon(canvas, 123, 19, &I_ButtonRightSmall_3x5);
-
-    for(uint8_t i = model->first_visible_byte;
-        i < model->first_visible_byte + MIN(model->bytes_count, max_drawable_bytes);
-        i++) {
-        uint8_t byte_position = i - model->first_visible_byte;
+    canvas_set_font(canvas, FontKeyboard);
+    const uint8_t visible = MIN(model->bytes_count, max_drawable_bytes);
+    for(uint8_t i = model->first_visible_byte; i < model->first_visible_byte + visible; i++) {
+        const int32_t x = BYTE_INPUT_FIELD_X + (i - model->first_visible_byte) * BYTE_INPUT_CELL_W;
+        const bool more_left = model->first_visible_byte > 0 && i == model->first_visible_byte;
+        const bool more_right = model->bytes_count - model->first_visible_byte > max_drawable_bytes &&
+                                i == model->first_visible_byte + visible - 1;
 
         if(i == model->selected_byte) {
-            canvas_draw_frame(canvas, text_x + byte_position * 14, text_y - 9, 15, 11);
-            if(model->selected_row == -2) {
-                canvas_draw_icon(
-                    canvas, text_x + 6 + byte_position * 14, text_y - 14, &I_arrow_nano_up);
-                canvas_draw_icon(
-                    canvas, text_x + 6 + byte_position * 14, text_y + 5, &I_arrow_nano_down);
-            }
-
-            if(model->selected_high_nibble) {
+            // Focus cell, active nibble inverted
+            canvas_draw_frame(canvas, x, text_y - 10, BYTE_INPUT_CELL_W + 1, 12);
+            if(field_selected) {
                 canvas_draw_glyph(
-                    canvas,
-                    text_x + 8 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], false));
-                canvas_draw_box(canvas, text_x + 1 + byte_position * 14, text_y - 8, 7, 9);
-                canvas_invert_color(canvas);
-                canvas_draw_line(
-                    canvas,
-                    text_x + 14 + byte_position * 14,
-                    text_y - 6,
-                    text_x + 14 + byte_position * 14,
-                    text_y - 2);
+                    canvas, x + 2, text_y, byte_input_get_nibble_text(model->bytes[i], true));
                 canvas_draw_glyph(
-                    canvas,
-                    text_x + 2 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], true));
-                canvas_invert_color(canvas);
+                    canvas, x + 8, text_y, byte_input_get_nibble_text(model->bytes[i], false));
             } else {
-                canvas_draw_box(canvas, text_x + 7 + byte_position * 14, text_y - 8, 7, 9);
+                const bool high = model->selected_high_nibble;
+                canvas_draw_box(canvas, high ? x + 1 : x + 7, text_y - 9, 7, 10);
+                canvas_set_color(canvas, high ? ColorWhite : ColorBlack);
                 canvas_draw_glyph(
-                    canvas,
-                    text_x + 2 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], true));
-                canvas_invert_color(canvas);
-                canvas_draw_line(
-                    canvas,
-                    text_x + byte_position * 14,
-                    text_y - 6,
-                    text_x + byte_position * 14,
-                    text_y - 2);
+                    canvas, x + 2, text_y, byte_input_get_nibble_text(model->bytes[i], true));
+                canvas_set_color(canvas, high ? ColorBlack : ColorWhite);
                 canvas_draw_glyph(
-                    canvas,
-                    text_x + 8 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], false));
-                canvas_invert_color(canvas);
+                    canvas, x + 8, text_y, byte_input_get_nibble_text(model->bytes[i], false));
+                canvas_set_color(canvas, ColorBlack);
             }
         } else {
-            if(model->first_visible_byte > 0 && i == model->first_visible_byte) {
-                canvas_draw_icon(
-                    canvas,
-                    text_x + 2 + byte_position * 14,
-                    text_y - 7,
-                    &I_More_data_placeholder_5x7);
+            if(more_left) {
+                canvas_draw_icon(canvas, x + 2, text_y - 7, &I_More_data_placeholder_5x7);
             } else {
                 canvas_draw_glyph(
-                    canvas,
-                    text_x + 2 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], true));
+                    canvas, x + 2, text_y, byte_input_get_nibble_text(model->bytes[i], true));
             }
-            if(model->bytes_count - model->first_visible_byte > max_drawable_bytes &&
-               i == model->first_visible_byte + MIN(model->bytes_count, max_drawable_bytes) - 1) {
-                canvas_draw_icon(
-                    canvas,
-                    text_x + 8 + byte_position * 14,
-                    text_y - 7,
-                    &I_More_data_placeholder_5x7);
+            if(more_right) {
+                canvas_draw_icon(canvas, x + 8, text_y - 7, &I_More_data_placeholder_5x7);
             } else {
                 canvas_draw_glyph(
-                    canvas,
-                    text_x + 8 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], false));
+                    canvas, x + 8, text_y, byte_input_get_nibble_text(model->bytes[i], false));
             }
         }
-
-        if(draw_index_line) {
-            canvas_draw_icon(canvas, 1, text_y + 8, &I_Hashmark_7x7);
-            canvas_draw_glyph(
-                canvas, text_x + 2 + byte_position * 14, text_y2, num_to_char[(i + 1) / 10]);
-
-            canvas_draw_glyph(
-                canvas, text_x + 8 + byte_position * 14, text_y2, num_to_char[(i + 1) % 10]);
-        }
     }
+    canvas_set_color(canvas, ColorBlack);
 
-    if((model->selected_row == -2) &&
-       (model->first_visible_byte + MIN(model->bytes_count, max_drawable_bytes + 1) > 100)) {
-        char str[20];
-
-        canvas_set_font(canvas, FontSecondary);
-        snprintf(str, 20, "Selected index");
-        canvas_draw_str(canvas, text_x, text_y2, str);
-
-        canvas_set_font(canvas, FontPrimary);
-        snprintf(str, 20, "%u", (model->selected_byte + 1));
-        canvas_draw_str(canvas, text_x + 75, text_y2, str);
-    }
+    // Position line under the field
+    char str[24];
+    canvas_set_font(canvas, FontSecondary);
+    snprintf(
+        str, sizeof(str), "Byte %u/%u",
+        (unsigned)(model->selected_byte + 1),
+        (unsigned)model->bytes_count);
+    canvas_draw_str_aligned(
+        canvas, 32, BYTE_INPUT_FIELD_Y + BYTE_INPUT_FIELD_H + 4, AlignCenter, AlignTop, str);
 }
 
-/** Draw input box (selected view)
- *
- * @param      canvas  The canvas
- * @param      model   The model
- */
-static void byte_input_draw_input_selected(Canvas* canvas, ByteInputModel* model) {
-    const uint8_t text_x = 7;
-    const uint8_t text_y = 25;
+/** Mini editor (row -2): Up/Down change the active nibble */
+static void byte_input_draw_mini_editor(Canvas* canvas, ByteInputModel* model) {
+    char str[24];
+    const uint8_t value = model->bytes_count ? model->bytes[model->selected_byte] : 0;
 
-    canvas_draw_box(canvas, 0, 12, 127, 19);
-    canvas_invert_color(canvas);
-
-    elements_slightly_rounded_frame(canvas, 6, 14, 115, 15);
-    canvas_draw_icon(canvas, 2, 19, &I_ButtonLeftSmall_3x5);
-    canvas_draw_icon(canvas, 122, 19, &I_ButtonRightSmall_3x5);
-
-    for(uint8_t i = model->first_visible_byte;
-        i < model->first_visible_byte + MIN(model->bytes_count, max_drawable_bytes);
-        i++) {
-        uint8_t byte_position = i - model->first_visible_byte;
-
-        if(i == model->selected_byte) {
-            canvas_draw_box(canvas, text_x + 1 + byte_position * 14, text_y - 9, 13, 11);
-            canvas_invert_color(canvas);
-            canvas_draw_glyph(
-                canvas,
-                text_x + 2 + byte_position * 14,
-                text_y,
-                byte_input_get_nibble_text(model->bytes[i], true));
-            canvas_draw_glyph(
-                canvas,
-                text_x + 8 + byte_position * 14,
-                text_y,
-                byte_input_get_nibble_text(model->bytes[i], false));
-            canvas_invert_color(canvas);
-        } else {
-            if(model->first_visible_byte > 0 && i == model->first_visible_byte) {
-                canvas_draw_icon(
-                    canvas,
-                    text_x + 2 + byte_position * 14,
-                    text_y - 7,
-                    &I_More_data_placeholder_5x7);
-            } else {
-                canvas_draw_glyph(
-                    canvas,
-                    text_x + 2 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], true));
-            }
-            if(model->bytes_count - model->first_visible_byte > max_drawable_bytes &&
-               i == model->first_visible_byte + MIN(model->bytes_count, max_drawable_bytes) - 1) {
-                canvas_draw_icon(
-                    canvas,
-                    text_x + 8 + byte_position * 14,
-                    text_y - 7,
-                    &I_More_data_placeholder_5x7);
-            } else {
-                canvas_draw_glyph(
-                    canvas,
-                    text_x + 8 + byte_position * 14,
-                    text_y,
-                    byte_input_get_nibble_text(model->bytes[i], false));
-            }
-        }
-    }
-
-    canvas_invert_color(canvas);
+    canvas_set_font(canvas, FontSecondary);
+    snprintf(str, sizeof(str), "Dec %u", (unsigned)value);
+    canvas_draw_str_aligned(canvas, 32, 54, AlignCenter, AlignTop, str);
+    canvas_draw_str_aligned(canvas, 32, 68, AlignCenter, AlignTop, "Up/Dn: value");
+    canvas_draw_str_aligned(canvas, 32, 79, AlignCenter, AlignTop, "Back: keys");
+    kinetic_portrait_button(canvas, 115, KineticPortraitButtonCenter, "Save");
 }
 
 /** Set nibble at position
@@ -503,9 +429,21 @@ static void byte_input_clear_selected_byte(ByteInputModel* model) {
  *
  * @param      model  The model
  */
+static void byte_input_clamp_column(ByteInputModel* model) {
+    if(byte_input_keyboard_selected(model)) {
+        const uint8_t size = byte_input_get_row_size(model->selected_row);
+        if(model->selected_column >= size) model->selected_column = size - 1;
+    }
+}
+
 static void byte_input_handle_up(ByteInputModel* model) {
     if(model->selected_row > -2) {
+        if(model->selected_row == keyboard_row_count - 1) {
+            // From Delete / Save back to the digit grid: keep the side
+            model->selected_column = model->selected_column ? 3 : 0;
+        }
         model->selected_row -= 1;
+        byte_input_clamp_column(model);
     } else if(model->selected_row == -2) {
         if(!model->selected_high_nibble) {
             model->bytes[model->selected_byte] = (model->bytes[model->selected_byte] & 0xF0) |
@@ -528,6 +466,11 @@ static void byte_input_handle_down(ByteInputModel* model) {
         if(byte_input_keyboard_selected(model)) {
             if(model->selected_row < keyboard_row_count - 1) {
                 model->selected_row += 1;
+                if(model->selected_row == keyboard_row_count - 1) {
+                    // Digit columns 0-1 map to Delete, 2-3 to Save
+                    model->selected_column = model->selected_column >= 2 ? 1 : 0;
+                }
+                byte_input_clamp_column(model);
             }
         } else {
             byte_input_transition_from_keyboard(model);
@@ -625,98 +568,60 @@ static void byte_input_view_draw_callback(Canvas* canvas, void* _model) {
 
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontKeyboard);
 
+    // Header: title + rule (hint text while the field is focused)
     if(model->selected_row == -1) {
-        byte_input_draw_input_selected(canvas, model);
+        kinetic_portrait_header(canvas, "Up: edit");
+    } else if(model->selected_row == -2) {
+        kinetic_portrait_header(canvas, "Edit byte");
     } else {
-        byte_input_draw_input(canvas, model);
+        kinetic_portrait_header(canvas, model->header);
     }
 
+    byte_input_draw_input(canvas, model);
+
     if(model->selected_row == -2) {
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_icon(canvas, 3, 1, &I_Pin_back_arrow_10x8);
-        canvas_draw_str_aligned(canvas, 16, 9, AlignLeft, AlignBottom, "back to keyboard");
-        elements_button_center(canvas, "Save");
-    } else {
-        // Draw the header
-        canvas_set_font(canvas, FontSecondary);
-        if(model->selected_row == -1) {
-            canvas_draw_str(canvas, 10, 9, "Move up for alternate input");
-            canvas_draw_icon(canvas, 3, 4, &I_SmallArrowUp_3x5);
-        } else {
-            canvas_draw_str(canvas, 2, 9, model->header);
-        }
-        canvas_set_font(canvas, FontKeyboard);
-        // Draw keyboard
-        for(int8_t row = 0; row < keyboard_row_count; row++) {
-            const uint8_t column_count = byte_input_get_row_size(row);
-            const ByteInputKey* keys = byte_input_get_row(row);
+        byte_input_draw_mini_editor(canvas, model);
+        return;
+    }
 
-            for(uint8_t column = 0; column < column_count; column++) {
-                if(keys[column].value == enter_symbol) {
-                    canvas_set_color(canvas, ColorBlack);
-                    if(model->selected_row == row && model->selected_column == column) {
-                        canvas_draw_icon(
-                            canvas,
-                            keyboard_origin_x + keys[column].x,
-                            keyboard_origin_y + keys[column].y,
-                            &I_KeySaveSelected_24x11);
-                    } else {
-                        canvas_draw_icon(
-                            canvas,
-                            keyboard_origin_x + keys[column].x,
-                            keyboard_origin_y + keys[column].y,
-                            &I_KeySave_24x11);
-                    }
-                } else if(keys[column].value == backspace_symbol) {
-                    canvas_set_color(canvas, ColorBlack);
-                    if(model->selected_row == row && model->selected_column == column) {
-                        canvas_draw_icon(
-                            canvas,
-                            keyboard_origin_x + keys[column].x,
-                            keyboard_origin_y + keys[column].y,
-                            &I_KeyBackspaceSelected_16x9);
-                    } else {
-                        canvas_draw_icon(
-                            canvas,
-                            keyboard_origin_x + keys[column].x,
-                            keyboard_origin_y + keys[column].y,
-                            &I_KeyBackspace_16x9);
-                    }
-                } else {
-                    if(model->selected_row == row && model->selected_column == column) {
-                        canvas_set_color(canvas, ColorBlack);
-                        canvas_draw_box(
-                            canvas,
-                            keyboard_origin_x + keys[column].x - 3,
-                            keyboard_origin_y + keys[column].y - 10,
-                            11,
-                            13);
-                        canvas_set_color(canvas, ColorWhite);
-                    } else if(
-                        model->selected_row == -1 && row == 0 &&
-                        model->selected_column == column) {
-                        canvas_set_color(canvas, ColorBlack);
-                        canvas_draw_frame(
-                            canvas,
-                            keyboard_origin_x + keys[column].x - 3,
-                            keyboard_origin_y + keys[column].y - 10,
-                            11,
-                            13);
-                    } else {
-                        canvas_set_color(canvas, ColorBlack);
-                    }
+    // Keypad
+    for(int8_t row = 0; row < keyboard_row_count; row++) {
+        const uint8_t column_count = byte_input_get_row_size(row);
+        const ByteInputKey* keys = byte_input_get_row(row);
 
-                    canvas_draw_glyph(
-                        canvas,
-                        keyboard_origin_x + keys[column].x,
-                        keyboard_origin_y + keys[column].y,
-                        keys[column].value);
-                }
+        for(uint8_t column = 0; column < column_count; column++) {
+            const bool selected = model->selected_row == row && model->selected_column == column;
+            const bool hinted = model->selected_row == -1 && row == 0 &&
+                                model->selected_column == column;
+            const int32_t x = keys[column].x;
+            const int32_t y = keys[column].y;
+            const bool wide = keys[column].value == enter_symbol ||
+                              keys[column].value == backspace_symbol;
+            const int32_t w = wide ? BYTE_INPUT_WIDE_KEY_W : BYTE_INPUT_KEY_W;
+
+            canvas_set_color(canvas, ColorBlack);
+            if(selected) {
+                canvas_draw_rbox(canvas, x, y, w, BYTE_INPUT_KEY_H, 3);
+                canvas_set_color(canvas, ColorWhite);
+            } else if(hinted || wide) {
+                canvas_draw_rframe(canvas, x, y, w, BYTE_INPUT_KEY_H, 3);
+            }
+
+            if(keys[column].value == enter_symbol) {
+                canvas_set_font(canvas, FontSecondary);
+                canvas_draw_str_aligned(
+                    canvas, x + w / 2, y + 7, AlignCenter, AlignCenter, "Save");
+            } else if(keys[column].value == backspace_symbol) {
+                canvas_set_font(canvas, FontSecondary);
+                canvas_draw_str_aligned(canvas, x + w / 2, y + 7, AlignCenter, AlignCenter, "Del");
+            } else {
+                canvas_set_font(canvas, FontKeyboard);
+                canvas_draw_glyph(canvas, x + 4, y + 10, keys[column].value);
             }
         }
     }
+    canvas_set_color(canvas, ColorBlack);
 }
 
 /** Input callback
@@ -811,6 +716,8 @@ static void byte_input_reset_model_input_data(ByteInputModel* model) {
 ByteInput* byte_input_alloc(void) {
     ByteInput* byte_input = malloc(sizeof(ByteInput));
     byte_input->view = view_alloc();
+    // KineticOS: portrait hex keypad
+    view_set_orientation(byte_input->view, ViewOrientationVertical);
     view_set_context(byte_input->view, byte_input);
     view_allocate_model(byte_input->view, ViewModelTypeLocking, sizeof(ByteInputModel));
     view_set_draw_callback(byte_input->view, byte_input_view_draw_callback);

@@ -3,6 +3,7 @@
 #include "../hid.h"
 
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidMouseClicker"
 
@@ -46,25 +47,24 @@ static void hid_mouse_clicker_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidMouseClickerModel* model = context;
 
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
+    hid_kinetic_header(canvas, "Clicker", model->connected);
+
+    // Clicks/s, Up and Down change it
+    canvas_draw_icon(canvas, 28, 22, &I_ButtonUp_7x4);
+    char label[8];
+    if(model->rate) {
+        snprintf(label, sizeof(label), "%d", model->rate);
+        canvas_set_font(canvas, FontBigNumbers);
     } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
+        snprintf(label, sizeof(label), "Max");
+        canvas_set_font(canvas, FontPrimary);
     }
-#endif
-
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "Mouse Clicker");
+    canvas_draw_str_aligned(canvas, 32, 36, AlignCenter, AlignCenter, label);
     canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 32, 46, AlignCenter, AlignTop, "clicks/s");
+    canvas_draw_icon(canvas, 28, 56, &I_ButtonDown_7x4);
 
-    // Ok
-    canvas_draw_icon(canvas, 58, 25, &I_Space_65x18);
-
-    canvas_draw_icon(canvas, 61, 50, &I_ButtonLeft_4x7);
-    canvas_draw_icon(canvas, 117, 50, &I_ButtonRight_4x7);
-
+    // Mouse button, Left and Right change it
     const char* btn_label;
     switch(model->btn) {
     case HID_MOUSE_BTN_LEFT:
@@ -79,38 +79,25 @@ static void hid_mouse_clicker_draw_callback(Canvas* canvas, void* context) {
     default:
         furi_crash();
     }
+    hid_kinetic_pill(canvas, 66, 13, false, btn_label);
+    canvas_draw_icon(canvas, 6, 69, &I_ButtonLeft_4x7);
+    canvas_draw_icon(canvas, 54, 69, &I_ButtonRight_4x7);
 
-    elements_multiline_text_aligned(canvas, 89, 57, AlignCenter, AlignBottom, btn_label);
-
+    // Ok: start or stop, filled while running
+    const char* action = model->running ? "Stop" : "Start";
+    canvas_set_color(canvas, ColorBlack);
     if(model->running) {
-        elements_slightly_rounded_box(canvas, 61, 27, 60, 13);
+        canvas_draw_rbox(canvas, 2, 86, 60, 15, 4);
         canvas_set_color(canvas, ColorWhite);
-    }
-
-    canvas_draw_icon(canvas, 69, 29, &I_Ok_btn_9x9);
-
-    if(model->running) {
-        elements_multiline_text_aligned(canvas, 86, 37, AlignLeft, AlignBottom, "Stop");
     } else {
-        elements_multiline_text_aligned(canvas, 86, 37, AlignLeft, AlignBottom, "Start");
+        canvas_draw_rframe(canvas, 2, 86, 60, 15, 4);
     }
+    canvas_draw_icon(canvas, 17, 89, &I_Ok_btn_9x9);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 30, 94, AlignLeft, AlignCenter, action);
     canvas_set_color(canvas, ColorBlack);
 
-    // Clicks/s
-    char label[20];
-    if(model->rate) {
-        snprintf(label, sizeof(label), "%d clicks/s", model->rate);
-    } else {
-        snprintf(label, sizeof(label), "max clicks/s");
-    }
-    elements_multiline_text_aligned(canvas, 28, 37, AlignCenter, AlignBottom, label);
-
-    canvas_draw_icon(canvas, 25, 20, &I_ButtonUp_7x4);
-    canvas_draw_icon(canvas, 25, 44, &I_ButtonDown_7x4);
-
-    // Back
-    canvas_draw_icon(canvas, 0, 54, &I_Pin_back_arrow_10x8);
-    elements_multiline_text_aligned(canvas, 13, 62, AlignLeft, AlignBottom, "Exit");
+    hid_kinetic_footer(canvas, NULL);
 }
 
 static void hid_mouse_clicker_timer_callback(void* context) {
@@ -221,6 +208,7 @@ HidMouseClicker* hid_mouse_clicker_alloc(Hid* hid) {
     HidMouseClicker* hid_mouse_clicker = malloc(sizeof(HidMouseClicker));
 
     hid_mouse_clicker->view = view_alloc();
+    view_set_orientation(hid_mouse_clicker->view, ViewOrientationVertical);
     view_set_context(hid_mouse_clicker->view, hid_mouse_clicker);
     view_allocate_model(
         hid_mouse_clicker->view, ViewModelTypeLocking, sizeof(HidMouseClickerModel));

@@ -129,5 +129,7 @@ bool lfrfid_scene_kinetic_saved_on_event(void* context, SceneManagerEvent event)
 
 void lfrfid_scene_kinetic_saved_on_exit(void* context) {
     LfRfid* app = context;
-    lfrfid_kinetic_list_set_callback(app->kinetic_list, NULL, NULL);
+    // Free the tag names (up to LFRFID_KINETIC_LIST_MAX_ITEMS strings) while Emulate or
+    // Write runs; on_enter always rescans the folder. Also clears the callback.
+    lfrfid_kinetic_list_reset(app->kinetic_list);
 }

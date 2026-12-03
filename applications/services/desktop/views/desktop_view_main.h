@@ -12,9 +12,11 @@ void desktop_main_set_callback(
     DesktopMainViewCallback callback,
     void* context);
 
-View* desktop_main_get_view(DesktopMainView* main_view);
 View* desktop_main_get_launcher_view(DesktopMainView* main_view);
 void desktop_main_reset_launcher(DesktopMainView* main_view);
+bool desktop_main_is_horizontal(DesktopMainView* main_view);
+void desktop_main_set_horizontal(DesktopMainView* main_view, bool horizontal);
+void desktop_main_load_orientation(DesktopMainView* main_view);
 bool desktop_main_clock_tick(uint16_t* clock_stamp);
 void desktop_main_draw_saver(Canvas* canvas, const char* hint);
 void desktop_main_update_clock(DesktopMainView* main_view);

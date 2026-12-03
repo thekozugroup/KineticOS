@@ -3,6 +3,7 @@
 #include "../hid.h"
 
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidKeynote"
 
@@ -34,110 +35,39 @@ static void hid_keynote_draw_arrow(Canvas* canvas, uint8_t x, uint8_t y, CanvasD
     }
 }
 
+static void hid_keynote_draw_key_pill(
+    Canvas* canvas,
+    int32_t y,
+    bool pressed,
+    const Icon* icon,
+    int32_t icon_y,
+    const char* label) {
+    canvas_set_color(canvas, ColorBlack);
+    if(pressed) {
+        canvas_draw_rbox(canvas, 2, y, 60, 15, 4);
+        canvas_set_color(canvas, ColorWhite);
+    } else {
+        canvas_draw_rframe(canvas, 2, y, 60, 15, 4);
+    }
+    canvas_draw_icon(canvas, 11, icon_y, icon);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 26, y + 8, AlignLeft, AlignCenter, label);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+// Portrait layout shared by both keynote modes (upright and flipped)
 static void hid_keynote_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidKeynoteModel* model = context;
 
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
-    } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-    }
-#endif
-
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "Keynote");
-
-    canvas_draw_icon(canvas, 68, 2, &I_Pin_back_arrow_10x8);
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(canvas, 127, 3, AlignRight, AlignTop, "Hold to exit");
-
-    // Up
-    canvas_draw_icon(canvas, 21, 24, &I_Button_18x18);
-    if(model->up_pressed) {
-        elements_slightly_rounded_box(canvas, 24, 26, 13, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    hid_keynote_draw_arrow(canvas, 30, 30, CanvasDirectionBottomToTop);
-    canvas_set_color(canvas, ColorBlack);
-
-    // Down
-    canvas_draw_icon(canvas, 21, 45, &I_Button_18x18);
-    if(model->down_pressed) {
-        elements_slightly_rounded_box(canvas, 24, 47, 13, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    hid_keynote_draw_arrow(canvas, 30, 55, CanvasDirectionTopToBottom);
-    canvas_set_color(canvas, ColorBlack);
-
-    // Left
-    canvas_draw_icon(canvas, 0, 45, &I_Button_18x18);
-    if(model->left_pressed) {
-        elements_slightly_rounded_box(canvas, 3, 47, 13, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    hid_keynote_draw_arrow(canvas, 7, 53, CanvasDirectionRightToLeft);
-    canvas_set_color(canvas, ColorBlack);
-
-    // Right
-    canvas_draw_icon(canvas, 42, 45, &I_Button_18x18);
-    if(model->right_pressed) {
-        elements_slightly_rounded_box(canvas, 45, 47, 13, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    hid_keynote_draw_arrow(canvas, 53, 53, CanvasDirectionLeftToRight);
-    canvas_set_color(canvas, ColorBlack);
-
-    // Ok
-    canvas_draw_icon(canvas, 63, 24, &I_Space_65x18);
-    if(model->ok_pressed) {
-        elements_slightly_rounded_box(canvas, 66, 26, 60, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    canvas_draw_icon(canvas, 74, 28, &I_Ok_btn_9x9);
-    elements_multiline_text_aligned(canvas, 91, 36, AlignLeft, AlignBottom, "Space");
-    canvas_set_color(canvas, ColorBlack);
-
-    // Back
-    canvas_draw_icon(canvas, 63, 45, &I_Space_65x18);
-    if(model->back_pressed) {
-        elements_slightly_rounded_box(canvas, 66, 47, 60, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    canvas_draw_icon(canvas, 74, 49, &I_Pin_back_arrow_10x8);
-    elements_multiline_text_aligned(canvas, 91, 57, AlignLeft, AlignBottom, "Back");
-}
-
-static void hid_keynote_draw_vertical_callback(Canvas* canvas, void* context) {
-    furi_assert(context);
-    HidKeynoteModel* model = context;
-
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
-    } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-    }
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 20, 3, AlignLeft, AlignTop, "Keynote");
-#else
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 12, 3, AlignLeft, AlignTop, "Keynote");
-#endif
-
-    canvas_draw_icon(canvas, 2, 18, &I_Pin_back_arrow_10x8);
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(canvas, 15, 19, AlignLeft, AlignTop, "Hold to exit");
+    hid_kinetic_header(canvas, "Slides", model->connected);
 
     const uint8_t x_2 = 23;
     const uint8_t x_1 = 2;
     const uint8_t x_3 = 44;
 
-    const uint8_t y_1 = 44;
-    const uint8_t y_2 = 65;
+    const uint8_t y_1 = 20;
+    const uint8_t y_2 = 41;
 
     // Up
     canvas_draw_icon(canvas, x_2, y_1, &I_Button_18x18);
@@ -175,24 +105,12 @@ static void hid_keynote_draw_vertical_callback(Canvas* canvas, void* context) {
     hid_keynote_draw_arrow(canvas, x_3 + 11, y_2 + 8, CanvasDirectionLeftToRight);
     canvas_set_color(canvas, ColorBlack);
 
-    // Ok
-    canvas_draw_icon(canvas, 2, 86, &I_Space_60x18);
-    if(model->ok_pressed) {
-        elements_slightly_rounded_box(canvas, 5, 88, 55, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    canvas_draw_icon(canvas, 11, 90, &I_Ok_btn_9x9);
-    elements_multiline_text_aligned(canvas, 26, 98, AlignLeft, AlignBottom, "Space");
-    canvas_set_color(canvas, ColorBlack);
+    // Ok and Back, filled while pressed
+    hid_keynote_draw_key_pill(canvas, 66, model->ok_pressed, &I_Ok_btn_9x9, 69, "Space");
+    hid_keynote_draw_key_pill(
+        canvas, 85, model->back_pressed, &I_Pin_back_arrow_10x8, 89, "Back");
 
-    // Back
-    canvas_draw_icon(canvas, 2, 107, &I_Space_60x18);
-    if(model->back_pressed) {
-        elements_slightly_rounded_box(canvas, 5, 109, 55, 13);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    canvas_draw_icon(canvas, 11, 111, &I_Pin_back_arrow_10x8);
-    elements_multiline_text_aligned(canvas, 26, 119, AlignLeft, AlignBottom, "Back");
+    hid_kinetic_footer(canvas, "Hold");
 }
 
 static void hid_keynote_process(HidKeynote* hid_keynote, InputEvent* event) {
@@ -269,6 +187,7 @@ HidKeynote* hid_keynote_alloc(Hid* hid) {
     HidKeynote* hid_keynote = malloc(sizeof(HidKeynote));
     hid_keynote->view = view_alloc();
     hid_keynote->hid = hid;
+    view_set_orientation(hid_keynote->view, ViewOrientationVertical);
     view_set_context(hid_keynote->view, hid_keynote);
     view_allocate_model(hid_keynote->view, ViewModelTypeLocking, sizeof(HidKeynoteModel));
     view_set_draw_callback(hid_keynote->view, hid_keynote_draw_callback);
@@ -296,12 +215,9 @@ void hid_keynote_set_connected_status(HidKeynote* hid_keynote, bool connected) {
 void hid_keynote_set_orientation(HidKeynote* hid_keynote, bool vertical) {
     furi_assert(hid_keynote);
 
-    if(vertical) {
-        view_set_draw_callback(hid_keynote->view, hid_keynote_draw_vertical_callback);
-        view_set_orientation(hid_keynote->view, ViewOrientationVerticalFlip);
-
-    } else {
-        view_set_draw_callback(hid_keynote->view, hid_keynote_draw_callback);
-        view_set_orientation(hid_keynote->view, ViewOrientationHorizontal);
-    }
+    // KineticOS is portrait only: the stock mode is upright portrait and the
+    // "vertical" mode keeps its flipped portrait for holding the device the other way
+    view_set_draw_callback(hid_keynote->view, hid_keynote_draw_callback);
+    view_set_orientation(
+        hid_keynote->view, vertical ? ViewOrientationVerticalFlip : ViewOrientationVertical);
 }

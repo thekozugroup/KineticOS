@@ -47,13 +47,20 @@ static void clock_settings_alarm_draw_callback(Canvas* canvas, void* ctx) {
     ClockSettingsAlramModel* model = ctx;
     char buffer[64] = {};
 
-    canvas_draw_icon_animation(canvas, 5, 6, model->icon);
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    // Heading: left-aligned title and rule
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Alarm");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    canvas_draw_icon_animation(canvas, 8, 22, model->icon);
 
     canvas_set_font(canvas, FontBigNumbers);
     snprintf(buffer, sizeof(buffer), "%02u:%02u", model->now.hour, model->now.minute);
-    canvas_draw_str(canvas, 58, 32, buffer);
+    canvas_draw_str_aligned(canvas, 32, 68, AlignCenter, AlignTop, buffer);
 
-    canvas_set_font(canvas, FontPrimary);
+    canvas_set_font(canvas, FontSecondary);
     snprintf(
         buffer,
         sizeof(buffer),
@@ -61,7 +68,9 @@ static void clock_settings_alarm_draw_callback(Canvas* canvas, void* ctx) {
         model->now.day,
         model->now.month,
         model->now.year);
-    canvas_draw_str(canvas, 60, 44, buffer);
+    canvas_draw_str_aligned(canvas, 32, 88, AlignCenter, AlignTop, buffer);
+
+    canvas_draw_str_aligned(canvas, 32, 108, AlignCenter, AlignTop, "Press any key");
 }
 
 static void clock_settings_alarm_input_callback(InputEvent* input_event, void* ctx) {
@@ -90,6 +99,7 @@ int32_t clock_settings_alarm(void* p) {
 
     // Configure view port
     ViewPort* view_port = view_port_alloc();
+    view_port_set_orientation(view_port, ViewPortOrientationVertical);
     view_port_draw_callback_set(view_port, clock_settings_alarm_draw_callback, &model);
     view_port_input_callback_set(view_port, clock_settings_alarm_input_callback, event_queue);
 

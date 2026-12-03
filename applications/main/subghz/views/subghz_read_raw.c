@@ -157,167 +157,187 @@ static int8_t subghz_read_raw_tab_sin(uint8_t x) {
     return r;
 }
 
+// KineticOS portrait layout (64 x 128, Kinetic UI Kit). The RSSI history
+// (100 samples) is compressed 2:1 into a 56 px wide graph box.
+#define SUBGHZ_RAW_GRAPH_X      (3)
+#define SUBGHZ_RAW_GRAPH_W      (56)
+#define SUBGHZ_RAW_GRAPH_TOP    (28)
+#define SUBGHZ_RAW_GRAPH_BOTTOM (62)
+#define SUBGHZ_RAW_GRAPH_RIGHT  (SUBGHZ_RAW_GRAPH_X + SUBGHZ_RAW_GRAPH_W + 1)
+
+static int32_t subghz_read_raw_graph_x(int32_t index) {
+    return SUBGHZ_RAW_GRAPH_X + index * SUBGHZ_RAW_GRAPH_W / SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE;
+}
+
+static void subghz_read_raw_draw_bar(Canvas* canvas, int32_t index, uint8_t value) {
+    const int32_t x = subghz_read_raw_graph_x(index);
+    const int32_t max_h = SUBGHZ_RAW_GRAPH_BOTTOM - SUBGHZ_RAW_GRAPH_TOP - 1;
+    const int32_t h = value > max_h ? max_h : value;
+    canvas_draw_line(canvas, x, SUBGHZ_RAW_GRAPH_BOTTOM, x, SUBGHZ_RAW_GRAPH_BOTTOM - h);
+}
+
 void subghz_read_raw_draw_sin(Canvas* canvas, SubGhzReadRAWModel* model) {
 #define SUBGHZ_RAW_SIN_AMPLITUDE 11
-    for(int i = 113; i > 0; i--) {
+    const int32_t mid = (SUBGHZ_RAW_GRAPH_TOP + SUBGHZ_RAW_GRAPH_BOTTOM) / 2;
+    for(int i = SUBGHZ_RAW_GRAPH_W; i > 0; i--) {
         canvas_draw_line(
             canvas,
-            i,
-            32 - subghz_read_raw_tab_sin(i + model->ind_sin * 16) / SUBGHZ_RAW_SIN_AMPLITUDE,
-            i + 1,
-            32 + subghz_read_raw_tab_sin((i + model->ind_sin * 16 + 1) * 2) /
-                     SUBGHZ_RAW_SIN_AMPLITUDE);
-        canvas_draw_line(
-            canvas,
-            i + 1,
-            32 - subghz_read_raw_tab_sin(i + model->ind_sin * 16) / SUBGHZ_RAW_SIN_AMPLITUDE,
-            i + 2,
-            32 + subghz_read_raw_tab_sin((i + model->ind_sin * 16 + 1) * 2) /
-                     SUBGHZ_RAW_SIN_AMPLITUDE);
+            SUBGHZ_RAW_GRAPH_X + i - 1,
+            mid - subghz_read_raw_tab_sin(i + model->ind_sin * 16) / SUBGHZ_RAW_SIN_AMPLITUDE,
+            SUBGHZ_RAW_GRAPH_X + i,
+            mid + subghz_read_raw_tab_sin((i + model->ind_sin * 16 + 1) * 2) /
+                      SUBGHZ_RAW_SIN_AMPLITUDE);
     }
 }
 
 void subghz_read_raw_draw_scale(Canvas* canvas, SubGhzReadRAWModel* model) {
-#define SUBGHZ_RAW_TOP_SCALE 14
-#define SUBGHZ_RAW_END_SCALE 115
-
-    if(model->rssi_history_end == false) {
-        for(int i = SUBGHZ_RAW_END_SCALE; i > 0; i -= 15) {
-            canvas_draw_line(canvas, i, SUBGHZ_RAW_TOP_SCALE, i, SUBGHZ_RAW_TOP_SCALE + 4);
-            canvas_draw_line(canvas, i - 5, SUBGHZ_RAW_TOP_SCALE, i - 5, SUBGHZ_RAW_TOP_SCALE + 2);
-            canvas_draw_line(
-                canvas, i - 10, SUBGHZ_RAW_TOP_SCALE, i - 10, SUBGHZ_RAW_TOP_SCALE + 2);
-        }
-    } else {
-        for(int i = SUBGHZ_RAW_END_SCALE - model->ind_write % 15; i > -15; i -= 15) {
-            canvas_draw_line(canvas, i, SUBGHZ_RAW_TOP_SCALE, i, SUBGHZ_RAW_TOP_SCALE + 4);
-            if(SUBGHZ_RAW_END_SCALE > i + 5)
-                canvas_draw_line(
-                    canvas, i + 5, SUBGHZ_RAW_TOP_SCALE, i + 5, SUBGHZ_RAW_TOP_SCALE + 2);
-            if(SUBGHZ_RAW_END_SCALE > i + 10)
-                canvas_draw_line(
-                    canvas, i + 10, SUBGHZ_RAW_TOP_SCALE, i + 10, SUBGHZ_RAW_TOP_SCALE + 2);
-        }
+    // Tick every 15 samples, scrolling with the history once it wraps
+    const int32_t shift = model->rssi_history_end ? model->ind_write % 15 : 0;
+    for(int32_t i = SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - shift; i > 0; i -= 15) {
+        const int32_t x = subghz_read_raw_graph_x(i);
+        canvas_draw_line(canvas, x, SUBGHZ_RAW_GRAPH_TOP, x, SUBGHZ_RAW_GRAPH_TOP + 3);
     }
 }
 
 void subghz_read_raw_draw_rssi(Canvas* canvas, SubGhzReadRAWModel* model) {
-    int ind = 0;
-    int base = 0;
-    uint8_t width = 2;
+    int32_t cursor = 0;
     if(model->rssi_history_end == false) {
         for(int i = model->ind_write; i >= 0; i--) {
-            canvas_draw_line(canvas, i, 47, i, 47 - model->rssi_history[i]);
+            subghz_read_raw_draw_bar(canvas, i, model->rssi_history[i]);
         }
-        canvas_draw_line(
-            canvas, model->ind_write + 1, 47, model->ind_write + 1, 47 - model->rssi_curret);
-        if(model->ind_write > 3) {
-            canvas_draw_line(
-                canvas, model->ind_write - 1, 47, model->ind_write - 1, 47 - model->rssi_curret);
-
-            for(uint8_t i = 13; i < 47; i += width * 2) {
-                canvas_draw_line(canvas, model->ind_write, i, model->ind_write, i + width);
-            }
-            canvas_draw_line(canvas, model->ind_write - 2, 12, model->ind_write + 2, 12);
-            canvas_draw_line(canvas, model->ind_write - 1, 13, model->ind_write + 1, 13);
-        }
+        subghz_read_raw_draw_bar(canvas, model->ind_write + 1, model->rssi_curret);
+        cursor = model->ind_write;
     } else {
-        int i = 0;
-        base = SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - model->ind_write;
-        for(i = SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE; i > 0; i--) {
-            ind = i - base;
+        const int base = SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - model->ind_write;
+        for(int i = SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - 1; i > 0; i--) {
+            int ind = i - base;
             if(ind < 0) ind += SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE;
-            canvas_draw_line(canvas, i, 47, i, 47 - model->rssi_history[ind]);
+            subghz_read_raw_draw_bar(canvas, i, model->rssi_history[ind]);
         }
+        subghz_read_raw_draw_bar(
+            canvas, SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - 1, model->rssi_curret);
+        cursor = SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE;
+    }
 
-        canvas_draw_line(
-            canvas,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - 1,
-            47,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - 1,
-            47 - model->rssi_curret);
-        canvas_draw_line(
-            canvas,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE + 1,
-            47,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE + 1,
-            47 - model->rssi_curret);
-
-        for(uint8_t i = 13; i < 47; i += width * 2) {
-            canvas_draw_line(
-                canvas,
-                SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE,
-                i,
-                SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE,
-                i + width);
+    // Write cursor: dashed line with a small marker on top
+    if(cursor > 3) {
+        const int32_t x = subghz_read_raw_graph_x(cursor);
+        for(int32_t y = SUBGHZ_RAW_GRAPH_TOP + 1; y < SUBGHZ_RAW_GRAPH_BOTTOM; y += 4) {
+            canvas_draw_line(canvas, x, y, x, y + 1);
         }
-        canvas_draw_line(
-            canvas,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - 2,
-            12,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE + 2,
-            12);
-        canvas_draw_line(
-            canvas,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE - 1,
-            13,
-            SUBGHZ_READ_RAW_RSSI_HISTORY_SIZE + 1,
-            13);
+        canvas_draw_line(canvas, x - 1, SUBGHZ_RAW_GRAPH_TOP - 1, x + 1, SUBGHZ_RAW_GRAPH_TOP - 1);
     }
 }
 
 void subghz_read_raw_draw_threshold_rssi(Canvas* canvas, SubGhzReadRAWModel* model) {
-    uint8_t x = 118;
-    uint8_t y = 48;
+    if(model->raw_threshold_rssi <= SUBGHZ_RAW_THRESHOLD_MIN) return;
 
-    if(model->raw_threshold_rssi > SUBGHZ_RAW_THRESHOLD_MIN) {
-        uint8_t x = 118;
-        y -= (uint8_t)((model->raw_threshold_rssi - SUBGHZ_RAW_THRESHOLD_MIN) / 2.7f);
-
-        uint8_t width = 3;
-        for(uint8_t i = 0; i < x; i += width * 2) {
-            canvas_draw_line(canvas, i, y, i + width, y);
-        }
+    const int32_t offset =
+        (int32_t)((model->raw_threshold_rssi - SUBGHZ_RAW_THRESHOLD_MIN) / 2.7f);
+    int32_t y = SUBGHZ_RAW_GRAPH_BOTTOM - offset;
+    if(y <= SUBGHZ_RAW_GRAPH_TOP) y = SUBGHZ_RAW_GRAPH_TOP + 1;
+    for(int32_t x = SUBGHZ_RAW_GRAPH_X; x < SUBGHZ_RAW_GRAPH_RIGHT; x += 6) {
+        canvas_draw_line(canvas, x, y, x + 2, y);
     }
-    canvas_draw_line(canvas, x, y - 2, x, y + 2);
-    canvas_draw_line(canvas, x - 1, y - 1, x - 1, y + 1);
-    canvas_draw_dot(canvas, x - 2, y);
+}
+
+typedef enum {
+    SubGhzReadRawPillLeft,
+    SubGhzReadRawPillCenter,
+    SubGhzReadRawPillRight,
+} SubGhzReadRawPill;
+
+static void
+    subghz_read_raw_draw_pill(Canvas* canvas, int32_t y, SubGhzReadRawPill kind, const char* label) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rbox(canvas, 2, y, 60, 12, 4);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontSecondary);
+    if(kind == SubGhzReadRawPillLeft) {
+        canvas_draw_icon(canvas, 6, y + 3, &I_ButtonLeft_4x7);
+        canvas_draw_str_aligned(canvas, 14, y + 7, AlignLeft, AlignCenter, label);
+    } else if(kind == SubGhzReadRawPillRight) {
+        canvas_draw_icon(canvas, 54, y + 3, &I_ButtonRight_4x7);
+        canvas_draw_str_aligned(canvas, 50, y + 7, AlignRight, AlignCenter, label);
+    } else {
+        const int32_t width = canvas_string_width(canvas, label) + 10;
+        const int32_t x = 32 - width / 2;
+        canvas_draw_icon(canvas, x, y + 3, &I_ButtonCenter_7x7);
+        canvas_draw_str_aligned(canvas, x + 10, y + 7, AlignLeft, AlignCenter, label);
+    }
+    canvas_set_color(canvas, ColorBlack);
+}
+
+/** Stack the pills from the bottom edge (left, center, right order) */
+static void subghz_read_raw_draw_pills(
+    Canvas* canvas,
+    const char* left,
+    const char* center,
+    const char* right) {
+    const char* labels[3] = {left, center, right};
+    int32_t count = 0;
+    for(size_t i = 0; i < 3; i++) {
+        if(labels[i]) count++;
+    }
+    int32_t y = 128 - count * 13 + 1;
+    for(size_t i = 0; i < 3; i++) {
+        if(!labels[i]) continue;
+        subghz_read_raw_draw_pill(canvas, y, (SubGhzReadRawPill)i, labels[i]);
+        y += 13;
+    }
 }
 
 void subghz_read_raw_draw(Canvas* canvas, SubGhzReadRAWModel* model) {
     uint8_t graphics_mode = 1;
+    canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str(canvas, 0, 9, furi_string_get_cstr(model->frequency_str));
-    canvas_draw_str(canvas, 35, 9, furi_string_get_cstr(model->preset_str));
-    canvas_draw_str_aligned(
-        canvas, 106, 2, AlignRight, AlignTop, furi_string_get_cstr(model->sample_write));
 
+    // Header: frequency + antenna, rule at y = 15
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(
+        canvas, 4, 12, AlignLeft, AlignBottom, furi_string_get_cstr(model->frequency_str));
     if(model->device_type == SubGhzRadioDeviceTypeInternal) {
-        canvas_draw_icon(canvas, 109, 0, &I_Internal_ant_1_9x11);
+        canvas_draw_icon(canvas, 51, 2, &I_Internal_ant_1_9x11);
     } else {
-        canvas_draw_icon(canvas, 109, 0, &I_External_ant_1_9x11);
+        canvas_draw_icon(canvas, 51, 2, &I_External_ant_1_9x11);
     }
-    canvas_draw_line(canvas, 0, 14, 115, 14);
-    canvas_draw_line(canvas, 0, 48, 115, 48);
-    canvas_draw_line(canvas, 115, 14, 115, 48);
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    // Preset and sample count
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(
+        canvas, 4, 18, AlignLeft, AlignTop, furi_string_get_cstr(model->preset_str));
+    canvas_draw_str_aligned(
+        canvas, 59, 18, AlignRight, AlignTop, furi_string_get_cstr(model->sample_write));
+
+    // Graph box
+    canvas_draw_line(
+        canvas, SUBGHZ_RAW_GRAPH_X - 1, SUBGHZ_RAW_GRAPH_TOP, SUBGHZ_RAW_GRAPH_RIGHT, SUBGHZ_RAW_GRAPH_TOP);
+    canvas_draw_line(
+        canvas,
+        SUBGHZ_RAW_GRAPH_X - 1,
+        SUBGHZ_RAW_GRAPH_BOTTOM,
+        SUBGHZ_RAW_GRAPH_RIGHT,
+        SUBGHZ_RAW_GRAPH_BOTTOM);
+    canvas_draw_line(
+        canvas,
+        SUBGHZ_RAW_GRAPH_RIGHT,
+        SUBGHZ_RAW_GRAPH_TOP,
+        SUBGHZ_RAW_GRAPH_RIGHT,
+        SUBGHZ_RAW_GRAPH_BOTTOM);
 
     switch(model->status) {
     case SubGhzReadRAWStatusIDLE:
-        elements_button_left(canvas, "Erase");
-        elements_button_center(canvas, "Send");
-        elements_button_right(canvas, "Save");
+        subghz_read_raw_draw_pills(canvas, "Erase", "Send", "Save");
         break;
     case SubGhzReadRAWStatusLoadKeyIDLE:
-        elements_button_left(canvas, "New");
-        elements_button_center(canvas, "Send");
-        elements_button_right(canvas, "More");
+        subghz_read_raw_draw_pills(canvas, "New", "Send", "More");
         elements_text_box(
             canvas,
             4,
-            20,
-            110,
-            30,
+            73,
+            56,
+            15,
             AlignCenter,
             AlignCenter,
             furi_string_get_cstr(model->file_name),
@@ -329,16 +349,15 @@ void subghz_read_raw_draw(Canvas* canvas, SubGhzReadRAWModel* model) {
     case SubGhzReadRAWStatusLoadKeyTX:
     case SubGhzReadRAWStatusLoadKeyTXRepeat:
         graphics_mode = 0;
-        elements_button_center(canvas, "Hold to repeat");
+        subghz_read_raw_draw_pills(canvas, NULL, "Repeat", NULL);
         break;
 
     case SubGhzReadRAWStatusStart:
-        elements_button_left(canvas, "Config");
-        elements_button_center(canvas, "REC");
+        subghz_read_raw_draw_pills(canvas, "Config", "REC", NULL);
         break;
 
     default:
-        elements_button_center(canvas, "Stop");
+        subghz_read_raw_draw_pills(canvas, NULL, "Stop", NULL);
         break;
     }
 
@@ -348,9 +367,9 @@ void subghz_read_raw_draw(Canvas* canvas, SubGhzReadRAWModel* model) {
         subghz_read_raw_draw_rssi(canvas, model);
         subghz_read_raw_draw_scale(canvas, model);
         subghz_read_raw_draw_threshold_rssi(canvas, model);
-        canvas_set_font_direction(canvas, CanvasDirectionBottomToTop);
-        canvas_draw_str(canvas, 128, 40, "RSSI");
-        canvas_set_font_direction(canvas, CanvasDirectionLeftToRight);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(
+            canvas, 4, SUBGHZ_RAW_GRAPH_BOTTOM + 2, AlignLeft, AlignTop, "RSSI");
     }
 }
 
@@ -592,6 +611,8 @@ SubGhzReadRAW* subghz_read_raw_alloc(void) {
 
     // View allocation and configuration
     instance->view = view_alloc();
+    // KineticOS: portrait screen
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_allocate_model(instance->view, ViewModelTypeLocking, sizeof(SubGhzReadRAWModel));
     view_set_context(instance->view, instance);
     view_set_draw_callback(instance->view, (ViewDrawCallback)subghz_read_raw_draw);

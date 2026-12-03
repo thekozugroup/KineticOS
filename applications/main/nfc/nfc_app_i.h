@@ -163,6 +163,10 @@ struct NfcApp {
     bool kinetic_read;
     // Saved cards list opened from the hub's Emulate row: OK emulates the card directly.
     bool kinetic_emulate;
+    // Hub Unlock pressed with no card open: scan one, then go straight to Unlock.
+    bool kinetic_unlock_after_read;
+    // Set when that scan found a card; the Card Found screen opens Unlock once.
+    bool kinetic_unlock_pending;
 
     Nfc* nfc;
     NfcPoller* poller;

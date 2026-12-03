@@ -235,6 +235,8 @@ uint32_t kinetic_rf_band_default(KrfBand band);
 /* Stops RX and keeps the pulses heard between `start` and `last` (ticks) as a
  * RAW capture. Returns false, with RX stopped, when too few pulses remain. */
 bool kinetic_rf_raw_extract(KineticRf* app, uint32_t start, uint32_t last, uint32_t now);
+/* Frees the RAW pulses kept by the last capture. TX must be stopped. */
+void kinetic_rf_raw_release(KineticRf* app);
 /* Returns NULL on success or a short notice explaining why nothing was sent. */
 const char* kinetic_rf_tx_start(KineticRf* app);
 bool kinetic_rf_tx_done(KineticRf* app);

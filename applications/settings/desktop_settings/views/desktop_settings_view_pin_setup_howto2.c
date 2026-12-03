@@ -4,7 +4,7 @@
 #include <gui/canvas.h>
 #include <toolbox/version.h>
 #include <assets_icons.h>
-#include <dolphin/helpers/dolphin_state.h>
+#include <gui/modules/kinetic_portrait.h>
 #include <dolphin/dolphin.h>
 
 #include "desktop_settings_view_pin_setup_howto2.h"
@@ -20,19 +20,19 @@ static void desktop_settings_view_pin_setup_howto2_draw(Canvas* canvas, void* mo
     furi_assert(canvas);
     UNUSED(model);
 
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(
+    canvas_clear(canvas);
+    kinetic_portrait_header(canvas, "Heads up");
+    kinetic_portrait_text(
         canvas,
-        64,
-        0,
-        AlignCenter,
-        AlignTop,
-        "Forgotten PIN can only be\n"
-        "reset with entire device.\n"
-        "Read docs How to reset PIN.");
-
-    elements_button_right(canvas, "OK");
-    elements_button_left(canvas, "Cancel");
+        FontSecondary,
+        KINETIC_PORTRAIT_MARGIN,
+        KINETIC_PORTRAIT_CONTENT_Y + 2,
+        KINETIC_PORTRAIT_COLUMN,
+        100,
+        AlignLeft,
+        "A forgotten PIN can only be cleared by resetting the whole device. "
+        "See the docs on PIN reset.");
+    kinetic_portrait_buttons(canvas, "Cancel", NULL, "OK");
 }
 
 static bool desktop_settings_view_pin_setup_howto2_input(InputEvent* event, void* context) {
@@ -80,6 +80,7 @@ DesktopSettingsViewPinSetupHowto2* desktop_settings_view_pin_setup_howto2_alloc(
     DesktopSettingsViewPinSetupHowto2* view = malloc(sizeof(DesktopSettingsViewPinSetupHowto2));
     view->view = view_alloc();
     view_set_context(view->view, view);
+    view_set_orientation(view->view, ViewOrientationVertical);
     view_set_draw_callback(view->view, desktop_settings_view_pin_setup_howto2_draw);
     view_set_input_callback(view->view, desktop_settings_view_pin_setup_howto2_input);
 

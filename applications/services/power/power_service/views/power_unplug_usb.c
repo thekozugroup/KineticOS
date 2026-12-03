@@ -2,6 +2,7 @@
 #include <furi.h>
 #include <gui/elements.h>
 #include <assets_icons.h>
+#include <gui/modules/kinetic_portrait.h>
 
 struct PowerUnplugUsb {
     View* view;
@@ -10,15 +11,20 @@ struct PowerUnplugUsb {
 static void power_unplug_usb_draw_callback(Canvas* canvas, void* _model) {
     UNUSED(_model);
 
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_icon(canvas, 0, 0, &I_Unplug_bg_top_128x14);
-    canvas_draw_box(canvas, 0, 14, 128, (64 - 10 - 14));
-    canvas_draw_icon(canvas, 0, (64 - 10), &I_Unplug_bg_bottom_128x10);
-
-    canvas_set_color(canvas, ColorWhite);
+    canvas_clear(canvas);
+    kinetic_portrait_header(canvas, "USB");
     canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(
-        canvas, 64, 32, AlignCenter, AlignCenter, "It's now safe to unplug\nthe USB cable");
+    canvas_draw_str_aligned(canvas, 32, 46, AlignCenter, AlignTop, "Safe to");
+    canvas_draw_str_aligned(canvas, 32, 59, AlignCenter, AlignTop, "unplug");
+    kinetic_portrait_text(
+        canvas,
+        FontSecondary,
+        KINETIC_PORTRAIT_MARGIN,
+        78,
+        KINETIC_PORTRAIT_COLUMN,
+        112,
+        AlignCenter,
+        "You can remove the USB cable now");
 }
 
 PowerUnplugUsb* power_unplug_usb_alloc(void) {
@@ -26,6 +32,7 @@ PowerUnplugUsb* power_unplug_usb_alloc(void) {
 
     power_unplug_usb->view = view_alloc();
     view_set_context(power_unplug_usb->view, power_unplug_usb);
+    view_set_orientation(power_unplug_usb->view, ViewOrientationVertical);
     view_set_draw_callback(power_unplug_usb->view, power_unplug_usb_draw_callback);
     view_set_input_callback(power_unplug_usb->view, NULL);
 

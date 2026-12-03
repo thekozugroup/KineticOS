@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_memory",
+    name="Memory",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_memory_app",
+    requires=["gui", "storage"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Live heap meter and an opt-in log of free heap at every app start and exit.",
+    fap_icon="kinetic_memory_10px.png",
+)

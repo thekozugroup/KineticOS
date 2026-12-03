@@ -1,10 +1,13 @@
 #include "../js_app_i.h"
 #include "console_font.h"
 
-#define CONSOLE_LINES   8
+// Portrait console: 64 px wide, lines start under the title rule
+#define CONSOLE_WIDTH   64
+#define CONSOLE_TOP     18
+#define CONSOLE_LINES   13
 #define CONSOLE_CHAR_W  5
-#define LINE_BREAKS_MAX 3
-#define LINE_LEN_MAX    (128 / CONSOLE_CHAR_W)
+#define LINE_BREAKS_MAX 6
+#define LINE_LEN_MAX    (CONSOLE_WIDTH / CONSOLE_CHAR_W)
 
 struct JsConsoleView {
     View* view;
@@ -17,15 +20,22 @@ typedef struct {
 static void console_view_draw_callback(Canvas* canvas, void* _model) {
     JsConsoleViewModel* model = _model;
 
+    canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
+    // Heading: left-aligned title and rule
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Script");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
     canvas_set_custom_u8g2_font(canvas, u8g2_font_spleen5x8_mr);
     uint8_t line_h = canvas_current_font_height(canvas);
 
     for(size_t i = 0; i < CONSOLE_LINES; i++) {
-        canvas_draw_str(canvas, 0, (i + 1) * line_h - 1, furi_string_get_cstr(model->text[i]));
+        const int32_t y = CONSOLE_TOP + (i + 1) * line_h - 1;
+        canvas_draw_str(canvas, 2, y, furi_string_get_cstr(model->text[i]));
         if(furi_string_size(model->text[i]) > LINE_LEN_MAX) {
             canvas_set_font(canvas, FontSecondary);
-            canvas_draw_str(canvas, 128 - 7, (i + 1) * line_h - 1, "...");
+            canvas_draw_str(canvas, CONSOLE_WIDTH - 7, y, "...");
             canvas_set_custom_u8g2_font(canvas, u8g2_font_spleen5x8_mr);
         }
     }
@@ -129,6 +139,7 @@ void console_view_print(JsConsoleView* console_view, const char* text) {
 JsConsoleView* console_view_alloc(void) {
     JsConsoleView* console_view = malloc(sizeof(JsConsoleView));
     console_view->view = view_alloc();
+    view_set_orientation(console_view->view, ViewOrientationVertical);
     view_set_draw_callback(console_view->view, console_view_draw_callback);
     view_set_input_callback(console_view->view, console_view_input_callback);
     view_allocate_model(console_view->view, ViewModelTypeLocking, sizeof(JsConsoleViewModel));

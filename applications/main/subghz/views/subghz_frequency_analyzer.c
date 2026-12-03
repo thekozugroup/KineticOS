@@ -85,26 +85,29 @@ void subghz_frequency_analyzer_draw_log_rssi(Canvas* canvas, uint8_t rssi, uint8
     }
 }
 
+// KineticOS portrait layout (64 x 128, Kinetic UI Kit): title + rule, big
+// frequency card, then either live RSSI + recent hits or the 3 row log.
+#define FA_LOG_ROW_Y     (72)
+#define FA_LOG_ROW_PITCH (20)
+
 static void subghz_frequency_analyzer_log_frequency_draw(
     Canvas* canvas,
     SubGhzFrequencyAnalyzerModel* model) {
     char buffer[64];
-    const uint8_t offset_x = 0;
-    const uint8_t offset_y = 43;
     canvas_set_font(canvas, FontKeyboard);
 
     const size_t items_count = SubGhzFrequencyAnalyzerLogItemArray_size(model->log_frequency);
     if(items_count == 0) {
-        canvas_draw_rframe(canvas, offset_x + 27, offset_y - 3, 73, 16, 5);
-        canvas_draw_str_aligned(
-            canvas, offset_x + 64, offset_y + 8, AlignCenter, AlignBottom, "No records");
+        canvas_draw_rframe(canvas, 4, 70, 56, 16, 4);
+        canvas_draw_str_aligned(canvas, 32, 82, AlignCenter, AlignBottom, "No records");
+        canvas_set_font(canvas, FontSecondary);
         return;
     } else if(items_count > 3) {
         elements_scrollbar_pos(
             canvas,
-            offset_x + 127,
-            offset_y - 8,
-            29,
+            64,
+            FA_LOG_ROW_Y - 8,
+            3 * FA_LOG_ROW_PITCH,
             model->log_frequency_scroll_offset,
             items_count - 2);
     }
@@ -115,19 +118,20 @@ static void subghz_frequency_analyzer_log_frequency_draw(
         if(item_pos >= items_count) {
             break;
         }
+        const int32_t y = FA_LOG_ROW_Y + i * FA_LOG_ROW_PITCH;
         log_frequency_item =
             SubGhzFrequencyAnalyzerLogItemArray_get(model->log_frequency, item_pos);
         // Frequency
         SNPRINTF_FREQUENCY(buffer, (*log_frequency_item)->frequency)
-        canvas_draw_str(canvas, offset_x, offset_y + i * 10, buffer);
+        canvas_draw_str(canvas, 2, y, buffer);
 
         // Count
-        snprintf(buffer, sizeof(buffer), "%3d", (*log_frequency_item)->count);
-        canvas_draw_str(canvas, offset_x + 48, offset_y + i * 10, buffer);
+        snprintf(buffer, sizeof(buffer), "%d", (*log_frequency_item)->count);
+        canvas_draw_str_aligned(canvas, 59, y, AlignRight, AlignBottom, buffer);
 
-        // Max RSSI
+        // Max RSSI under the row
         subghz_frequency_analyzer_draw_log_rssi(
-            canvas, (*log_frequency_item)->rssi_max, offset_x + 69, (offset_y + i * 10));
+            canvas, (*log_frequency_item)->rssi_max, 2, y + 8);
     }
 
     canvas_set_font(canvas, FontSecondary);
@@ -137,18 +141,18 @@ static void subghz_frequency_analyzer_history_frequency_draw(
     Canvas* canvas,
     SubGhzFrequencyAnalyzerModel* model) {
     char buffer[64];
-    uint8_t x = 66;
-    uint8_t y = 43;
 
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 4, 70, AlignLeft, AlignTop, "Recent");
     canvas_set_font(canvas, FontKeyboard);
     for(uint8_t i = 0; i < 3; i++) {
+        const int32_t y = 89 + i * 11;
         if(model->history_frequency[i]) {
             SNPRINTF_FREQUENCY(buffer, model->history_frequency[i])
-            canvas_draw_str(canvas, x, y + i * 10, buffer);
+            canvas_draw_str_aligned(canvas, 32, y, AlignCenter, AlignBottom, buffer);
         } else {
-            canvas_draw_str(canvas, x, y + i * 10, "---.---");
+            canvas_draw_str_aligned(canvas, 32, y, AlignCenter, AlignBottom, "---.---");
         }
-        canvas_draw_str(canvas, x + 44, y + i * 10, "MHz");
     }
     canvas_set_font(canvas, FontSecondary);
 }
@@ -158,39 +162,54 @@ void subghz_frequency_analyzer_draw(Canvas* canvas, SubGhzFrequencyAnalyzerModel
     furi_assert(model);
     char buffer[64];
 
+    canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontSecondary);
 
-    if(model->fragment_bottom_type == SubGhzFrequencyAnalyzerFragmentBottomTypeLog) {
+    // Header
+    canvas_set_font(canvas, FontPrimary);
+    const bool log = model->fragment_bottom_type == SubGhzFrequencyAnalyzerFragmentBottomTypeLog;
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, log ? "Freq log" : "Analyzer");
+    if(!log) canvas_draw_icon(canvas, 51, 2, &I_Internal_ant_1_9x11);
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    // Frequency card: MHz in big digits, kHz below
+    const uint32_t frequency = model->frequency;
+    canvas_set_color(canvas, ColorBlack);
+    if(model->signal) {
+        canvas_draw_rbox(canvas, 2, 18, 60, 33, 4);
+        canvas_set_color(canvas, ColorWhite);
+    } else {
+        canvas_draw_rframe(canvas, 2, 18, 60, 33, 4);
+    }
+    canvas_set_font(canvas, FontBigNumbers);
+    snprintf(buffer, sizeof(buffer), "%03lu", (unsigned long)(frequency / 1000000 % 1000));
+    canvas_draw_str_aligned(canvas, 32, 21, AlignCenter, AlignTop, buffer);
+    canvas_set_font(canvas, FontSecondary);
+    snprintf(buffer, sizeof(buffer), ".%03lu MHz", (unsigned long)(frequency / 1000 % 1000));
+    canvas_draw_str_aligned(canvas, 32, 39, AlignCenter, AlignTop, buffer);
+    canvas_set_color(canvas, ColorBlack);
+
+    if(log) {
         const size_t items_count = SubGhzFrequencyAnalyzerLogItemArray_size(model->log_frequency);
         const char* log_order_by_name =
             subghz_frequency_analyzer_log_get_order_name(model->log_frequency_order_by);
+        canvas_set_font(canvas, FontSecondary);
         if(items_count < LOG_FREQUENCY_MAX_ITEMS) {
-            snprintf(buffer, sizeof(buffer), "Frequency Analyzer [%s]", log_order_by_name);
-            canvas_draw_str_aligned(canvas, 64, 8, AlignCenter, AlignBottom, buffer);
+            snprintf(buffer, sizeof(buffer), "By %s", log_order_by_name);
         } else {
-            snprintf(buffer, sizeof(buffer), "The log is full! [%s]", log_order_by_name);
-            canvas_draw_str(canvas, 2, 8, buffer);
+            snprintf(buffer, sizeof(buffer), "Full, by %s", log_order_by_name);
         }
+        FuriString* line = furi_string_alloc_set(buffer);
+        elements_string_fit_width(canvas, line, 56);
+        canvas_draw_str_aligned(canvas, 4, 53, AlignLeft, AlignTop, furi_string_get_cstr(line));
+        furi_string_free(line);
         subghz_frequency_analyzer_log_frequency_draw(canvas, model);
     } else {
-        canvas_draw_str(canvas, 0, 8, "Frequency Analyzer");
-        canvas_draw_icon(canvas, 109, 0, &I_Internal_ant_1_9x11);
-        canvas_draw_str(canvas, 0, 64, "RSSI");
-        subghz_frequency_analyzer_draw_rssi(canvas, model->rssi, 20, 64);
-
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str(canvas, 4, 67, "RSSI");
+        subghz_frequency_analyzer_draw_rssi(canvas, model->rssi, 20, 67);
         subghz_frequency_analyzer_history_frequency_draw(canvas, model);
     }
-
-    // Frequency
-    canvas_set_font(canvas, FontBigNumbers);
-    SNPRINTF_FREQUENCY(buffer, model->frequency);
-    if(model->signal) {
-        canvas_draw_box(canvas, 4, 11, 121, 22);
-        canvas_set_color(canvas, ColorWhite);
-    }
-    canvas_draw_str(canvas, 8, 29, buffer);
-    canvas_draw_icon(canvas, 96, 18, &I_MHz_25x11);
 }
 
 static void subghz_frequency_analyzer_log_frequency_sort(SubGhzFrequencyAnalyzerModel* model) {
@@ -436,6 +455,8 @@ SubGhzFrequencyAnalyzer* subghz_frequency_analyzer_alloc(void) {
     // View allocation and configuration
     instance->last_frequency = 0;
     instance->view = view_alloc();
+    // KineticOS: portrait screen
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_allocate_model(
         instance->view, ViewModelTypeLocking, sizeof(SubGhzFrequencyAnalyzerModel));
     view_set_context(instance->view, instance);

@@ -32,13 +32,14 @@ typedef enum {
          ((m)->editing ? EditStateActiveEditing : EditStateActive) : \
          EditStateNone)
 
-#define ROW_0_Y (4)
-#define ROW_0_H (20)
+// Portrait rows: label, then a row of blocks (arrows sit 4 px above and below)
+#define ROW_0_Y (30)
+#define ROW_0_H (13)
 
-#define ROW_1_Y (30)
+#define ROW_1_Y (64)
 #define ROW_1_H (12)
 
-#define ROW_2_Y (48)
+#define ROW_2_Y (98)
 #define ROW_2_H (12)
 
 #define ROW_COUNT    3
@@ -67,10 +68,10 @@ static inline void clock_settings_module_draw_block(
             canvas_draw_icon(canvas, x + w / 2 - 2, y - 1 - 3, &I_SmallArrowUp_3x5);
             canvas_draw_icon(canvas, x + w / 2 - 2, y + h + 1, &I_SmallArrowDown_3x5);
         }
-        canvas_draw_rbox(canvas, x, y, w, h, 1);
+        canvas_draw_rbox(canvas, x, y, w, h, 4);
         canvas_set_color(canvas, ColorWhite);
     } else {
-        canvas_draw_rframe(canvas, x, y, w, h, 1);
+        canvas_draw_rframe(canvas, x, y, w, h, 4);
     }
 
     canvas_set_font(canvas, font);
@@ -80,72 +81,75 @@ static inline void clock_settings_module_draw_block(
     }
 }
 
+static void clock_settings_module_draw_label(Canvas* canvas, int32_t row_y, const char* label) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 4, row_y - 12, AlignLeft, AlignTop, label);
+}
+
 static void
     clock_settings_module_draw_time_callback(Canvas* canvas, ClockSettingsModuleViewModel* model) {
     char buffer[64];
 
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 0, ROW_0_Y + 15, "Time");
+    clock_settings_module_draw_label(canvas, ROW_0_Y, "Time");
 
     snprintf(buffer, sizeof(buffer), "%02u", model->current.hour);
     clock_settings_module_draw_block(
-        canvas, 32, ROW_0_Y, 28, ROW_0_H, FontBigNumbers, get_state(model, 0, 0), buffer);
-    canvas_draw_box(canvas, 62, ROW_0_Y + ROW_0_H - 7, 2, 2);
-    canvas_draw_box(canvas, 62, ROW_0_Y + ROW_0_H - 7 - 6, 2, 2);
+        canvas, 3, ROW_0_Y, 17, ROW_0_H, FontPrimary, get_state(model, 0, 0), buffer);
+    canvas_draw_box(canvas, 21, ROW_0_Y + 3, 2, 2);
+    canvas_draw_box(canvas, 21, ROW_0_Y + 8, 2, 2);
 
     snprintf(buffer, sizeof(buffer), "%02u", model->current.minute);
     clock_settings_module_draw_block(
-        canvas, 66, ROW_0_Y, 28, ROW_0_H, FontBigNumbers, get_state(model, 0, 1), buffer);
-    canvas_draw_box(canvas, 96, ROW_0_Y + ROW_0_H - 7, 2, 2);
-    canvas_draw_box(canvas, 96, ROW_0_Y + ROW_0_H - 7 - 6, 2, 2);
+        canvas, 24, ROW_0_Y, 17, ROW_0_H, FontPrimary, get_state(model, 0, 1), buffer);
+    canvas_draw_box(canvas, 42, ROW_0_Y + 3, 2, 2);
+    canvas_draw_box(canvas, 42, ROW_0_Y + 8, 2, 2);
 
     snprintf(buffer, sizeof(buffer), "%02u", model->current.second);
     clock_settings_module_draw_block(
-        canvas, 100, ROW_0_Y, 28, ROW_0_H, FontBigNumbers, get_state(model, 0, 2), buffer);
+        canvas, 45, ROW_0_Y, 17, ROW_0_H, FontPrimary, get_state(model, 0, 2), buffer);
 }
 
 static void
     clock_settings_module_draw_date_callback(Canvas* canvas, ClockSettingsModuleViewModel* model) {
     char buffer[64];
 
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 0, ROW_1_Y + 9, "Date");
+    clock_settings_module_draw_label(canvas, ROW_1_Y, "Date");
     // Day
     snprintf(buffer, sizeof(buffer), "%02u", model->current.day);
     clock_settings_module_draw_block(
-        canvas, 44, ROW_1_Y, 17, ROW_1_H, FontPrimary, get_state(model, 1, 0), buffer);
-    canvas_draw_box(canvas, 71 - 6, ROW_1_Y + ROW_1_H - 4, 2, 2);
+        canvas, 2, ROW_1_Y, 13, ROW_1_H, FontPrimary, get_state(model, 1, 0), buffer);
+    canvas_draw_box(canvas, 16, ROW_1_Y + ROW_1_H - 4, 1, 2);
     // Month
     snprintf(buffer, sizeof(buffer), "%02u", model->current.month);
     clock_settings_module_draw_block(
-        canvas, 71, ROW_1_Y, 17, ROW_1_H, FontPrimary, get_state(model, 1, 1), buffer);
-    canvas_draw_box(canvas, 98 - 6, ROW_1_Y + ROW_1_H - 4, 2, 2);
+        canvas, 18, ROW_1_Y, 13, ROW_1_H, FontPrimary, get_state(model, 1, 1), buffer);
+    canvas_draw_box(canvas, 32, ROW_1_Y + ROW_1_H - 4, 1, 2);
     // Year
     snprintf(buffer, sizeof(buffer), "%04u", model->current.year);
     clock_settings_module_draw_block(
-        canvas, 98, ROW_1_Y, 30, ROW_1_H, FontPrimary, get_state(model, 1, 2), buffer);
+        canvas, 34, ROW_1_Y, 28, ROW_1_H, FontPrimary, get_state(model, 1, 2), buffer);
 }
 
 static void
     clock_settings_module_draw_alarm_callback(Canvas* canvas, ClockSettingsModuleViewModel* model) {
     char buffer[64];
 
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 0, ROW_2_Y + 9, "Alarm");
+    clock_settings_module_draw_label(canvas, ROW_2_Y, "Alarm");
 
     snprintf(buffer, sizeof(buffer), "%02u", model->alarm.hour);
     clock_settings_module_draw_block(
-        canvas, 58, ROW_2_Y, 17, ROW_2_H, FontPrimary, get_state(model, 2, 0), buffer);
-    canvas_draw_box(canvas, 81 - 4, ROW_2_Y + ROW_2_H - 4, 2, 2);
-    canvas_draw_box(canvas, 81 - 4, ROW_2_Y + ROW_2_H - 4 - 4, 2, 2);
+        canvas, 2, ROW_2_Y, 16, ROW_2_H, FontPrimary, get_state(model, 2, 0), buffer);
+    canvas_draw_box(canvas, 19, ROW_2_Y + ROW_2_H - 4, 2, 2);
+    canvas_draw_box(canvas, 19, ROW_2_Y + ROW_2_H - 4 - 4, 2, 2);
 
     snprintf(buffer, sizeof(buffer), "%02u", model->alarm.minute);
     clock_settings_module_draw_block(
-        canvas, 81, ROW_2_Y, 17, ROW_2_H, FontPrimary, get_state(model, 2, 1), buffer);
+        canvas, 22, ROW_2_Y, 16, ROW_2_H, FontPrimary, get_state(model, 2, 1), buffer);
 
     clock_settings_module_draw_block(
         canvas,
-        106,
+        40,
         ROW_2_Y,
         22,
         ROW_2_H,
@@ -156,9 +160,22 @@ static void
 
 static void clock_settings_module_draw_callback(Canvas* canvas, void* _model) {
     ClockSettingsModuleViewModel* model = _model;
+
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    // Heading: left-aligned title and rule
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Clock");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
     clock_settings_module_draw_time_callback(canvas, model);
     clock_settings_module_draw_date_callback(canvas, model);
     clock_settings_module_draw_alarm_callback(canvas, model);
+
+    // OK toggles editing; Back leaves (or stops editing)
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionConfirm_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 static bool clock_settings_module_input_navigation_callback(
@@ -420,6 +437,7 @@ ClockSettingsModule* clock_settings_module_alloc(FuriEventLoop* event_loop) {
     with_view_model(
         instance->view, ClockSettingsModuleViewModel * model, { model->row = 0; }, false);
     view_set_context(instance->view, instance);
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_set_draw_callback(instance->view, clock_settings_module_draw_callback);
     view_set_input_callback(instance->view, clock_settings_module_input_callback);
 

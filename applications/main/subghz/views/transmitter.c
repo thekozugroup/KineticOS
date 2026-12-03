@@ -72,62 +72,66 @@ void subghz_view_transmitter_set_model_type(
         true);
 }
 
-static void subghz_view_transmitter_button_right(Canvas* canvas, const char* str) {
-    const uint8_t button_height = 12;
-    const uint8_t vertical_offset = 3;
-    const uint8_t horizontal_offset = 1;
-    const uint8_t string_width = canvas_string_width(canvas, str);
-    const Icon* icon = &I_ButtonCenter_7x7;
-    const uint8_t icon_offset = 3;
-    const uint8_t icon_width_with_offset = icon_get_width(icon) + icon_offset;
-    const uint8_t button_width = string_width + horizontal_offset * 2 + icon_width_with_offset;
-
-    const uint8_t x = (canvas_width(canvas) - button_width) / 2 + 44;
-    const uint8_t y = canvas_height(canvas);
-
-    canvas_draw_box(canvas, x, y - button_height, button_width, button_height);
-
-    canvas_draw_line(canvas, x - 1, y, x - 1, y - button_height + 0);
-    canvas_draw_line(canvas, x - 2, y, x - 2, y - button_height + 1);
-    canvas_draw_line(canvas, x - 3, y, x - 3, y - button_height + 2);
-
-    canvas_draw_line(canvas, x + button_width + 0, y, x + button_width + 0, y - button_height + 0);
-    canvas_draw_line(canvas, x + button_width + 1, y, x + button_width + 1, y - button_height + 1);
-    canvas_draw_line(canvas, x + button_width + 2, y, x + button_width + 2, y - button_height + 2);
-
-    canvas_invert_color(canvas);
-    canvas_draw_icon(
-        canvas,
-        x + horizontal_offset,
-        y - button_height + vertical_offset - 1,
-        &I_ButtonCenter_7x7);
-    canvas_draw_str(
-        canvas, x + horizontal_offset + icon_width_with_offset, y - vertical_offset, str);
-    canvas_invert_color(canvas);
+// KineticOS portrait layout (64 x 128, Kinetic UI Kit): frequency title +
+// rule, wrapped key data, antenna glyph, pill buttons in the footer.
+static void subghz_view_transmitter_pill(
+    Canvas* canvas,
+    int32_t y,
+    const Icon* icon,
+    const char* label) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rbox(canvas, 2, y, 60, 12, 4);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontSecondary);
+    const int32_t width = canvas_string_width(canvas, label) + icon_get_width(icon) + 3;
+    const int32_t x = 32 - width / 2;
+    canvas_draw_icon(canvas, x, y + 6 - icon_get_height(icon) / 2, icon);
+    canvas_draw_str_aligned(
+        canvas, x + icon_get_width(icon) + 3, y + 7, AlignLeft, AlignCenter, label);
+    canvas_set_color(canvas, ColorBlack);
 }
 
 void subghz_view_transmitter_draw(Canvas* canvas, SubGhzViewTransmitterModel* model) {
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
+
+    // Header: frequency, rule at y = 15, preset on the first body line
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(
+        canvas, 4, 12, AlignLeft, AlignBottom, furi_string_get_cstr(model->frequency_str));
+    canvas_draw_line(canvas, 4, 15, 59, 15);
     canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(
-        canvas, 0, 0, AlignLeft, AlignTop, furi_string_get_cstr(model->key_str));
-    canvas_draw_str(canvas, 78, 7, furi_string_get_cstr(model->frequency_str));
-    canvas_draw_str(canvas, 113, 7, furi_string_get_cstr(model->preset_str));
+    canvas_draw_str_aligned(
+        canvas, 4, 19, AlignLeft, AlignTop, furi_string_get_cstr(model->preset_str));
+
+    const bool info = model->model_type == SubGhzViewTransmitterModelTypeInfo;
+    const int32_t footer_y = model->show_button ? (info ? 101 : 114) : 128;
+
+    // Key data, wrapped to the column
+    elements_text_box(
+        canvas,
+        4,
+        29,
+        56,
+        footer_y - 29 - (model->show_button ? 13 : 0),
+        AlignLeft,
+        AlignTop,
+        furi_string_get_cstr(model->key_str),
+        false);
 
     if(model->show_button) {
-        if(model->model_type == SubGhzViewTransmitterModelTypeInfo) {
-            elements_button_center(canvas, "Send");
-            elements_button_right(canvas, "Save");
+        if(model->device_type == SubGhzRadioDeviceTypeInternal) {
+            canvas_draw_icon_animation(canvas, 4, footer_y - 13, model->icon_int_ant);
         } else {
-            //default type SubGhzViewTransmitterModelTypeTx
-            subghz_view_transmitter_button_right(canvas, "Send");
+            canvas_draw_icon_animation(canvas, 4, footer_y - 13, model->icon_ext_ant);
         }
 
-        if(model->device_type == SubGhzRadioDeviceTypeInternal) {
-            canvas_draw_icon_animation(canvas, 109, 40, model->icon_int_ant);
+        if(info) {
+            subghz_view_transmitter_pill(canvas, 101, &I_ButtonCenter_7x7, "Send");
+            subghz_view_transmitter_pill(canvas, 115, &I_ButtonRight_4x7, "Save");
         } else {
-            canvas_draw_icon_animation(canvas, 109, 40, model->icon_ext_ant);
+            //default type SubGhzViewTransmitterModelTypeTx
+            subghz_view_transmitter_pill(canvas, 115, &I_ButtonCenter_7x7, "Send");
         }
     }
 }
@@ -206,6 +210,8 @@ SubGhzViewTransmitter* subghz_view_transmitter_alloc(void) {
 
     // View allocation and configuration
     subghz_transmitter->view = view_alloc();
+    // KineticOS: portrait screen
+    view_set_orientation(subghz_transmitter->view, ViewOrientationVertical);
     view_allocate_model(
         subghz_transmitter->view, ViewModelTypeLocking, sizeof(SubGhzViewTransmitterModel));
     view_set_context(subghz_transmitter->view, subghz_transmitter);

@@ -19,6 +19,8 @@ static bool empty_screen_view_input_callback(InputEvent* event, void* context) {
 EmptyScreen* empty_screen_alloc(void) {
     EmptyScreen* empty_screen = malloc(sizeof(EmptyScreen));
     empty_screen->view = view_alloc();
+    // KineticOS: portrait canvas (layout is size-relative)
+    view_set_orientation(empty_screen->view, ViewOrientationVertical);
     view_set_context(empty_screen->view, empty_screen);
     view_set_draw_callback(empty_screen->view, empty_screen_view_draw_callback);
     view_set_input_callback(empty_screen->view, empty_screen_view_input_callback);

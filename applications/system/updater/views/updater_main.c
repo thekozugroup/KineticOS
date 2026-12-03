@@ -75,30 +75,61 @@ bool updater_main_input(InputEvent* event, void* context) {
     return true;
 }
 
+static void updater_main_draw_header(Canvas* canvas, const char* title) {
+    // Heading: left-aligned title and rule
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, title);
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+}
+
 static void updater_main_draw_callback(Canvas* canvas, void* _model) {
     UpdaterProgressModel* model = _model;
+    char percent[8];
 
-    canvas_set_font(canvas, FontPrimary);
+    canvas_clear(canvas);
 
     if(model->failed) {
-        canvas_draw_icon(canvas, 2, 22, &I_Warning_30x23);
-        canvas_draw_str_aligned(canvas, 40, 9, AlignLeft, AlignTop, "Update Failed!");
+        updater_main_draw_header(canvas, "Failed");
+        canvas_draw_icon(canvas, 17, 21, &I_Warning_30x23);
+        elements_text_box(
+            canvas,
+            4,
+            48,
+            56,
+            40,
+            AlignCenter,
+            AlignTop,
+            furi_string_get_cstr(model->status),
+            false);
+
         canvas_set_font(canvas, FontSecondary);
-
-        elements_multiline_text_aligned(
-            canvas, 75, 26, AlignCenter, AlignTop, furi_string_get_cstr(model->status));
-
-        canvas_draw_str_aligned(
-            canvas, 18, 55, AlignLeft, AlignTop, "to retry, hold       to abort");
-        canvas_draw_icon(canvas, 7, 54, &I_Ok_btn_9x9);
-        canvas_draw_icon(canvas, 75, 55, &I_Pin_back_arrow_10x8);
+        canvas_draw_icon(canvas, 4, 92, &I_Ok_btn_9x9);
+        canvas_draw_str_aligned(canvas, 16, 93, AlignLeft, AlignTop, "Retry");
+        canvas_draw_icon(canvas, 3, 104, &I_Pin_back_arrow_10x8);
+        canvas_draw_str_aligned(canvas, 16, 104, AlignLeft, AlignTop, "Hold: quit");
+        canvas_draw_icon(canvas, 26, 116, &I_KineticActionRetry_12x12);
+        canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
     } else {
-        canvas_draw_str_aligned(canvas, 55, 14, AlignLeft, AlignTop, "UPDATING");
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(
-            canvas, 64, 51, AlignCenter, AlignTop, furi_string_get_cstr(model->status));
-        canvas_draw_icon(canvas, 4, 5, &I_Updating_32x40);
-        elements_progress_bar(canvas, 42, 29, 80, (float)model->progress / 100);
+        updater_main_draw_header(canvas, "Updating");
+        canvas_set_font(canvas, FontBigNumbers);
+        snprintf(percent, sizeof(percent), "%u", model->progress);
+        const int32_t width = canvas_string_width(canvas, percent) + 2 + 10;
+        const int32_t x = 32 - width / 2;
+        canvas_draw_str_aligned(canvas, x, 44, AlignLeft, AlignBottom, percent);
+        canvas_draw_icon(canvas, x + width - 10, 30, &I_Percent_10x14);
+
+        elements_progress_bar(canvas, 4, 52, 56, (float)model->progress / 100);
+        elements_text_box(
+            canvas,
+            4,
+            70,
+            56,
+            40,
+            AlignCenter,
+            AlignTop,
+            furi_string_get_cstr(model->status),
+            false);
     }
 }
 
@@ -115,6 +146,7 @@ UpdaterMainView* updater_main_alloc(void) {
         true);
 
     view_set_context(main_view->view, main_view);
+    view_set_orientation(main_view->view, ViewOrientationVertical);
     view_set_input_callback(main_view->view, updater_main_input);
     view_set_draw_callback(main_view->view, updater_main_draw_callback);
 

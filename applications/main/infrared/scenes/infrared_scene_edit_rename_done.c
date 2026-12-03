@@ -1,17 +1,18 @@
 #include "../infrared_app_i.h"
+#include "common/infrared_scene_kinetic_done.h"
 
 void infrared_scene_edit_rename_done_on_enter(void* context) {
     InfraredApp* infrared = context;
-    Popup* popup = infrared->popup;
+    const InfraredAppState* app_state = &infrared->app_state;
 
-    popup_set_icon(popup, 36, 5, &I_DolphinSaved_92x58);
-    popup_set_header(popup, "Saved", 15, 19, AlignLeft, AlignBottom);
-    popup_set_callback(popup, infrared_popup_closed_callback);
-    popup_set_context(popup, context);
-    popup_set_timeout(popup, 1500);
-    popup_enable_timeout(popup);
+    const char* name = NULL;
+    if(app_state->edit_target == InfraredEditTargetButton) {
+        name = infrared_remote_get_signal_name(infrared->remote, app_state->current_button_index);
+    } else {
+        name = infrared_remote_get_name(infrared->remote);
+    }
 
-    view_dispatcher_switch_to_view(infrared->view_dispatcher, InfraredViewPopup);
+    infrared_scene_kinetic_show_done(infrared, "Renamed", name);
 }
 
 bool infrared_scene_edit_rename_done_on_event(void* context, SceneManagerEvent event) {
@@ -33,5 +34,5 @@ bool infrared_scene_edit_rename_done_on_event(void* context, SceneManagerEvent e
 
 void infrared_scene_edit_rename_done_on_exit(void* context) {
     InfraredApp* infrared = context;
-    UNUSED(infrared);
+    popup_reset(infrared->popup);
 }

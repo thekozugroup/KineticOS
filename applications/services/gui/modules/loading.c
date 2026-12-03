@@ -63,6 +63,8 @@ static void loading_exit_callback(void* context) {
 Loading* loading_alloc(void) {
     Loading* instance = malloc(sizeof(Loading));
     instance->view = view_alloc();
+    // KineticOS: portrait canvas (layout is size-relative)
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_allocate_model(instance->view, ViewModelTypeLocking, sizeof(LoadingModel));
     LoadingModel* model = view_get_model(instance->view);
     model->icon = icon_animation_alloc(&A_Loading_24);

@@ -4,9 +4,13 @@
 #include <furi.h>
 #include <stdint.h>
 
-#define TEXT_BOX_TEXT_WIDTH           (120)
-#define TEXT_BOX_TEXT_HEIGHT          (56)
-#define TEXT_BOX_MAX_LINES_PER_SCREEN (10)
+// Frame is canvas width - 4 (room for the scrollbar); text is inset 3 px.
+// Landscape 128 x 64 gives the stock 120 x 56 text area, KineticOS portrait
+// 64 x 128 gives 56 x 120.
+#define TEXT_BOX_FRAME_INSET          (4)
+#define TEXT_BOX_TEXT_INSET_W         (8)
+#define TEXT_BOX_TEXT_INSET_H         (8)
+#define TEXT_BOX_MAX_LINES_PER_SCREEN (16)
 
 #define TEXT_BOX_LINES_SCROLL_SPEED_MEDIUM     (3)
 #define TEXT_BOX_LINES_SCROLL_SPEED_FAST       (5)
@@ -33,6 +37,7 @@ typedef struct {
     FuriString* text_line;
 
     bool formatted;
+    int32_t text_width;
 } TextBoxModel;
 
 static void text_box_process_down(TextBox* text_box, uint8_t lines) {
@@ -119,7 +124,7 @@ static void text_box_seek_next_line(Canvas* canvas, TextBoxModel* model) {
             break;
         } else {
             size_t glyph_width = canvas_glyph_width(canvas, symb);
-            if(line_width + glyph_width > TEXT_BOX_TEXT_WIDTH) {
+            if(line_width + glyph_width > (size_t)model->text_width) {
                 break;
             }
             line_width += glyph_width;
@@ -218,7 +223,13 @@ static void text_box_prepare_model(Canvas* canvas, TextBoxModel* model) {
     model->scroll_num = 0;
     model->scroll_pos = 0;
     model->line_offset = 0;
-    model->lines_on_screen = TEXT_BOX_TEXT_HEIGHT / canvas_current_font_height(canvas);
+    model->text_width = (int32_t)canvas_width(canvas) - TEXT_BOX_TEXT_INSET_W;
+    model->lines_on_screen = ((int32_t)canvas_height(canvas) - TEXT_BOX_TEXT_INSET_H) /
+                             (int32_t)canvas_current_font_height(canvas);
+    if(model->lines_on_screen > TEXT_BOX_MAX_LINES_PER_SCREEN) {
+        model->lines_on_screen = TEXT_BOX_MAX_LINES_PER_SCREEN;
+    }
+    if(model->lines_on_screen < 1) model->lines_on_screen = 1;
 
     // Cache text offset to quick final text offset update if TextBoxFocusEnd is set
     int32_t window_offset[TEXT_BOX_MAX_LINES_PER_SCREEN] = {};
@@ -264,7 +275,8 @@ static void text_box_view_draw_callback(Canvas* canvas, void* _model) {
         model->formatted = true;
     }
 
-    elements_slightly_rounded_frame(canvas, 0, 0, 124, 64);
+    elements_slightly_rounded_frame(
+        canvas, 0, 0, canvas_width(canvas) - TEXT_BOX_FRAME_INSET, canvas_height(canvas));
     elements_scrollbar(canvas, model->scroll_pos, model->scroll_num);
 
     if(model->line_offset != model->scroll_pos) {
@@ -276,6 +288,8 @@ static void text_box_view_draw_callback(Canvas* canvas, void* _model) {
 TextBox* text_box_alloc(void) {
     TextBox* text_box = malloc(sizeof(TextBox));
     text_box->view = view_alloc();
+    // KineticOS: portrait canvas, text area follows the canvas size
+    view_set_orientation(text_box->view, ViewOrientationVertical);
     view_set_context(text_box->view, text_box);
     view_allocate_model(text_box->view, ViewModelTypeLocking, sizeof(TextBoxModel));
     view_set_draw_callback(text_box->view, text_box_view_draw_callback);

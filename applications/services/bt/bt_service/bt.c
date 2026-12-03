@@ -7,6 +7,7 @@
 #include <notification/notification_messages.h>
 #include <gui/elements.h>
 #include <assets_icons.h>
+#include <gui/modules/kinetic_portrait.h>
 #include <profiles/serial_profile.h>
 
 #define TAG "BtSrv"
@@ -44,11 +45,28 @@ static ViewPort* bt_statusbar_view_port_alloc(Bt* bt) {
 static void bt_pin_code_view_port_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     Bt* bt = context;
-    char pin_code_info[24];
-    canvas_draw_icon(canvas, 0, 0, &I_BLE_Pairing_128x64);
-    snprintf(pin_code_info, sizeof(pin_code_info), "Pairing code\n%06lu", bt->pin_code);
-    elements_multiline_text_aligned(canvas, 64, 4, AlignCenter, AlignTop, pin_code_info);
-    elements_button_left(canvas, "Quit");
+    char pin_code_part[8];
+
+    canvas_clear(canvas);
+    kinetic_portrait_header(canvas, "Pairing");
+    kinetic_portrait_text(
+        canvas,
+        FontSecondary,
+        KINETIC_PORTRAIT_MARGIN,
+        KINETIC_PORTRAIT_CONTENT_Y + 2,
+        KINETIC_PORTRAIT_COLUMN,
+        48,
+        AlignCenter,
+        "Check this code on your device");
+
+    // Six digits are too wide for one big line: split 3 + 3
+    canvas_set_font(canvas, FontBigNumbers);
+    snprintf(pin_code_part, sizeof(pin_code_part), "%03lu", (bt->pin_code / 1000) % 1000);
+    canvas_draw_str_aligned(canvas, 32, 54, AlignCenter, AlignTop, pin_code_part);
+    snprintf(pin_code_part, sizeof(pin_code_part), "%03lu", bt->pin_code % 1000);
+    canvas_draw_str_aligned(canvas, 32, 74, AlignCenter, AlignTop, pin_code_part);
+
+    kinetic_portrait_buttons(canvas, "Quit", NULL, NULL);
 }
 
 static void bt_pin_code_view_port_input_callback(InputEvent* event, void* context) {
@@ -78,6 +96,7 @@ static void bt_storage_callback(const void* message, void* context) {
 
 static ViewPort* bt_pin_code_view_port_alloc(Bt* bt) {
     ViewPort* view_port = view_port_alloc();
+    view_port_set_orientation(view_port, ViewPortOrientationVertical);
     view_port_draw_callback_set(view_port, bt_pin_code_view_port_draw_callback, bt);
     view_port_input_callback_set(view_port, bt_pin_code_view_port_input_callback, bt);
     view_port_enabled_set(view_port, false);

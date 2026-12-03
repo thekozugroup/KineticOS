@@ -1,6 +1,7 @@
 #include "dict_attack.h"
 
 #include <gui/elements.h>
+#include <assets_icons.h>
 
 #define NFC_CLASSIC_KEYS_PER_SECTOR 2
 
@@ -38,25 +39,66 @@ typedef struct {
     size_t dict_keys_current;
 } DictAttackViewModel;
 
+// KineticOS portrait layout (64 x 128, Kinetic UI Kit): title + rule, phase
+// line, progress pill, two stat blocks, Skip pill in the footer.
+#define DICT_ATTACK_COLUMN (56)
+
+static void dict_attack_draw_header(Canvas* canvas, const char* title) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, title);
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+}
+
+static void dict_attack_draw_line(Canvas* canvas, int32_t y, Font font, const char* text) {
+    FuriString* scratch = furi_string_alloc_set(text);
+    canvas_set_font(canvas, font);
+    elements_string_fit_width(canvas, scratch, DICT_ATTACK_COLUMN);
+    canvas_draw_str_aligned(canvas, 4, y, AlignLeft, AlignTop, furi_string_get_cstr(scratch));
+    furi_string_free(scratch);
+}
+
+static void dict_attack_draw_stat(Canvas* canvas, int32_t y, const char* label, const char* value) {
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 4, y, AlignLeft, AlignTop, label);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 59, y + 10, AlignRight, AlignTop, value);
+}
+
+static void dict_attack_draw_progress(Canvas* canvas, float progress, const char* text) {
+    if(progress > 1.0f) progress = 1.0f;
+    if(progress < 0.0f) progress = 0.0f;
+    elements_progress_bar_with_text(canvas, 4, 42, DICT_ATTACK_COLUMN, progress, text);
+}
+
+static void dict_attack_draw_skip(Canvas* canvas) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rbox(canvas, 2, 115, 60, 12, 4);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_icon(canvas, 20, 118, &I_ButtonCenter_7x7);
+    canvas_draw_str_aligned(canvas, 30, 121, AlignLeft, AlignCenter, "Skip");
+    canvas_set_color(canvas, ColorBlack);
+}
+
 static void dict_attack_draw_mf_classic(Canvas* canvas, DictAttackViewModel* m) {
     char draw_str[32] = {};
-    canvas_set_font(canvas, FontSecondary);
 
     switch(m->nested_phase) {
     case MfClassicNestedPhaseAnalyzePRNG:
-        furi_string_set(m->header, "PRNG Analysis");
+        furi_string_set(m->header, "PRNG check");
         break;
     case MfClassicNestedPhaseDictAttack:
     case MfClassicNestedPhaseDictAttackVerify:
     case MfClassicNestedPhaseDictAttackResume:
-        furi_string_set(m->header, "Nested Dictionary");
+        furi_string_set(m->header, "Nested dict");
         break;
     case MfClassicNestedPhaseCalibrate:
     case MfClassicNestedPhaseRecalibrate:
-        furi_string_set(m->header, "Calibration");
+        furi_string_set(m->header, "Calibrating");
         break;
     case MfClassicNestedPhaseCollectNtEnc:
-        furi_string_set(m->header, "Nonce Collection");
+        furi_string_set(m->header, "Nonces");
         break;
     default:
         break;
@@ -68,28 +110,26 @@ static void dict_attack_draw_mf_classic(Canvas* canvas, DictAttackViewModel* m) 
 
     if(m->backdoor != MfClassicBackdoorNone && m->backdoor != MfClassicBackdoorUnknown) {
         if(m->nested_phase != MfClassicNestedPhaseNone) {
-            furi_string_cat(m->header, " (Backdoor)");
+            furi_string_cat(m->header, " (BD)");
         } else {
-            furi_string_set(m->header, "Backdoor Read");
+            furi_string_set(m->header, "Backdoor read");
         }
     }
 
-    canvas_draw_str_aligned(canvas, 0, 0, AlignLeft, AlignTop, furi_string_get_cstr(m->header));
+    dict_attack_draw_header(canvas, "Keys");
+    dict_attack_draw_line(canvas, 19, FontSecondary, furi_string_get_cstr(m->header));
+
     if(m->nested_phase == MfClassicNestedPhaseCollectNtEnc) {
         uint8_t nonce_sector =
             m->nested_target_key / (m->prng_type == MfClassicPrngTypeWeak ? 4 : 2);
-        snprintf(draw_str, sizeof(draw_str), "Collecting from sector: %d", nonce_sector);
-        canvas_draw_str_aligned(canvas, 0, 10, AlignLeft, AlignTop, draw_str);
+        snprintf(draw_str, sizeof(draw_str), "Sector %d", nonce_sector);
     } else if(m->is_key_attack) {
-        snprintf(
-            draw_str,
-            sizeof(draw_str),
-            "Reuse key check for sector: %d",
-            m->key_attack_current_sector);
+        snprintf(draw_str, sizeof(draw_str), "Reuse key: %d", m->key_attack_current_sector);
     } else {
-        snprintf(draw_str, sizeof(draw_str), "Unlocking sector: %d", m->current_sector);
+        snprintf(draw_str, sizeof(draw_str), "Sector %d", m->current_sector);
     }
-    canvas_draw_str_aligned(canvas, 0, 10, AlignLeft, AlignTop, draw_str);
+    dict_attack_draw_line(canvas, 29, FontSecondary, draw_str);
+
     float dict_progress = 0;
     if(m->nested_phase == MfClassicNestedPhaseAnalyzePRNG ||
        m->nested_phase == MfClassicNestedPhaseDictAttack ||
@@ -98,7 +138,7 @@ static void dict_attack_draw_mf_classic(Canvas* canvas, DictAttackViewModel* m) 
         // Phase: Nested dictionary attack
         uint8_t target_sector =
             m->nested_target_key / (m->prng_type == MfClassicPrngTypeWeak ? 2 : 16);
-        dict_progress = (float)(target_sector) / (float)(m->sectors_total);
+        dict_progress = m->sectors_total ? (float)(target_sector) / (float)(m->sectors_total) : 0;
         snprintf(draw_str, sizeof(draw_str), "%d/%d", target_sector, m->sectors_total);
     } else if(
         m->nested_phase == MfClassicNestedPhaseCalibrate ||
@@ -107,7 +147,8 @@ static void dict_attack_draw_mf_classic(Canvas* canvas, DictAttackViewModel* m) 
         // Phase: Nonce collection
         if(m->prng_type == MfClassicPrngTypeWeak) {
             uint8_t target_sector = m->nested_target_key / 4;
-            dict_progress = (float)(target_sector) / (float)(m->sectors_total);
+            dict_progress =
+                m->sectors_total ? (float)(target_sector) / (float)(m->sectors_total) : 0;
             snprintf(draw_str, sizeof(draw_str), "%d/%d", target_sector, m->sectors_total);
         } else {
             uint16_t max_msb = UINT8_MAX + 1;
@@ -126,30 +167,29 @@ static void dict_attack_draw_mf_classic(Canvas* canvas, DictAttackViewModel* m) 
                 draw_str, sizeof(draw_str), "%zu/%zu", m->dict_keys_current, m->dict_keys_total);
         }
     }
-    if(dict_progress > 1.0f) {
-        dict_progress = 1.0f;
-    }
-    elements_progress_bar_with_text(canvas, 0, 20, 128, dict_progress, draw_str);
-    canvas_set_font(canvas, FontSecondary);
+    dict_attack_draw_progress(canvas, dict_progress, draw_str);
+
     snprintf(
         draw_str,
         sizeof(draw_str),
-        "Keys found: %d/%d",
+        "%d/%d",
         m->keys_found,
         m->sectors_total * NFC_CLASSIC_KEYS_PER_SECTOR);
-    canvas_draw_str_aligned(canvas, 0, 33, AlignLeft, AlignTop, draw_str);
-    snprintf(draw_str, sizeof(draw_str), "Sectors Read: %d/%d", m->sectors_read, m->sectors_total);
-    canvas_draw_str_aligned(canvas, 0, 43, AlignLeft, AlignTop, draw_str);
+    dict_attack_draw_stat(canvas, 60, "Keys found", draw_str);
+    snprintf(draw_str, sizeof(draw_str), "%d/%d", m->sectors_read, m->sectors_total);
+    dict_attack_draw_stat(canvas, 86, "Sectors read", draw_str);
 }
 
 static void dict_attack_draw_mf_ultralight_c(Canvas* canvas, DictAttackViewModel* m) {
     char draw_str[32] = {};
-    canvas_set_font(canvas, FontSecondary);
 
-    canvas_draw_str_aligned(canvas, 0, 0, AlignLeft, AlignTop, furi_string_get_cstr(m->header));
-
-    snprintf(draw_str, sizeof(draw_str), "Trying keys");
-    canvas_draw_str_aligned(canvas, 0, 10, AlignLeft, AlignTop, draw_str);
+    dict_attack_draw_header(canvas, "Unlock");
+    dict_attack_draw_line(
+        canvas,
+        19,
+        FontSecondary,
+        furi_string_empty(m->header) ? "Ultralight C" : furi_string_get_cstr(m->header));
+    dict_attack_draw_line(canvas, 29, FontSecondary, "Trying keys");
 
     float dict_progress =
         m->dict_keys_total == 0 ? 0 : (float)(m->dict_keys_current) / (float)(m->dict_keys_total);
@@ -158,27 +198,21 @@ static void dict_attack_draw_mf_ultralight_c(Canvas* canvas, DictAttackViewModel
     } else {
         snprintf(draw_str, sizeof(draw_str), "%zu/%zu", m->dict_keys_current, m->dict_keys_total);
     }
-    if(dict_progress > 1.0f) {
-        dict_progress = 1.0f;
-    }
-    elements_progress_bar_with_text(canvas, 0, 20, 128, dict_progress, draw_str);
+    dict_attack_draw_progress(canvas, dict_progress, draw_str);
 
-    canvas_set_font(canvas, FontSecondary);
-    snprintf(draw_str, sizeof(draw_str), "Key found: %s", m->key_found ? "Yes" : "No");
-    canvas_draw_str_aligned(canvas, 0, 33, AlignLeft, AlignTop, draw_str);
-
-    snprintf(draw_str, sizeof(draw_str), "Pages read: %d/%d", m->pages_read, m->pages_total);
-    canvas_draw_str_aligned(canvas, 0, 43, AlignLeft, AlignTop, draw_str);
+    dict_attack_draw_stat(canvas, 60, "Key found", m->key_found ? "Yes" : "No");
+    snprintf(draw_str, sizeof(draw_str), "%d/%d", m->pages_read, m->pages_total);
+    dict_attack_draw_stat(canvas, 86, "Pages read", draw_str);
 }
 
 static void dict_attack_draw_callback(Canvas* canvas, void* model) {
     DictAttackViewModel* m = model;
+    canvas_clear(canvas);
     if(!m->card_detected) {
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 64, 4, AlignCenter, AlignTop, "Lost the tag!");
+        dict_attack_draw_header(canvas, "Lost tag");
         canvas_set_font(canvas, FontSecondary);
         elements_multiline_text_aligned(
-            canvas, 64, 23, AlignCenter, AlignTop, "Make sure the tag is\npositioned correctly.");
+            canvas, 32, 48, AlignCenter, AlignTop, "Keep the tag\non the back\nof the device");
     } else {
         if(m->attack_type == DictAttackTypeMfClassic) {
             dict_attack_draw_mf_classic(canvas, m);
@@ -186,7 +220,7 @@ static void dict_attack_draw_callback(Canvas* canvas, void* model) {
             dict_attack_draw_mf_ultralight_c(canvas, m);
         }
     }
-    elements_button_center(canvas, "Skip");
+    dict_attack_draw_skip(canvas);
 }
 
 static bool dict_attack_input_callback(InputEvent* event, void* context) {
@@ -206,6 +240,8 @@ static bool dict_attack_input_callback(InputEvent* event, void* context) {
 DictAttack* dict_attack_alloc(void) {
     DictAttack* instance = malloc(sizeof(DictAttack));
     instance->view = view_alloc();
+    // KineticOS: portrait progress screen
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_allocate_model(instance->view, ViewModelTypeLocking, sizeof(DictAttackViewModel));
     view_set_draw_callback(instance->view, dict_attack_draw_callback);
     view_set_input_callback(instance->view, dict_attack_input_callback);

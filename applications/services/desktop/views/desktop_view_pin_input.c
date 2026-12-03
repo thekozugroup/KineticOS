@@ -9,9 +9,12 @@
 
 #define NO_ACTIVITY_TIMEOUT 15000
 
-#define PIN_CELL_WIDTH 13
-#define DEFAULT_PIN_X  64
-#define DEFAULT_PIN_Y  32
+// KineticOS portrait kit: 64x128 canvas, PIN cells wrap into rows of 5
+#define PIN_CELL_SIZE    10
+#define PIN_CELL_PITCH   11
+#define PIN_CELLS_PER_ROW 5
+#define DEFAULT_PIN_X    32
+#define DEFAULT_PIN_Y    44
 
 #define MIN_PIN_LENGTH DESKTOP_PIN_CODE_MIN_LEN
 #define MAX_PIN_LENGTH DESKTOP_PIN_CODE_MAX_LEN
@@ -108,29 +111,47 @@ static void desktop_view_pin_input_draw_cells(Canvas* canvas, DesktopViewPinInpu
         draw_pin_size = model->pin.length;
     }
 
-    uint8_t x = model->pin_x - (draw_pin_size * (PIN_CELL_WIDTH - 1)) / 2;
-    uint8_t y = model->pin_y - (PIN_CELL_WIDTH / 2);
+    const uint8_t rows = (draw_pin_size + PIN_CELLS_PER_ROW - 1) / PIN_CELLS_PER_ROW;
+    const int32_t grid_h = rows * PIN_CELL_SIZE + (rows - 1) * 4;
+    int32_t origin_y = (int32_t)model->pin_y - grid_h / 2;
 
     for(int i = 0; i < draw_pin_size; ++i) {
-        canvas_draw_frame(canvas, x, y, PIN_CELL_WIDTH, PIN_CELL_WIDTH);
+        const int32_t row = i / PIN_CELLS_PER_ROW;
+        const int32_t col = i % PIN_CELLS_PER_ROW;
+        const int32_t in_row = MIN((int32_t)draw_pin_size - row * PIN_CELLS_PER_ROW,
+                                   PIN_CELLS_PER_ROW);
+        const int32_t row_w = in_row * PIN_CELL_SIZE + (in_row - 1) * (PIN_CELL_PITCH - PIN_CELL_SIZE);
+        const int32_t x = (int32_t)model->pin_x - row_w / 2 + col * PIN_CELL_PITCH;
+        const int32_t y = origin_y + row * (PIN_CELL_SIZE + 4);
+
+        canvas_draw_frame(canvas, x, y, PIN_CELL_SIZE, PIN_CELL_SIZE);
         if(i < model->pin.length) {
             if(model->pin_hidden) {
-                canvas_draw_icon(canvas, x + 3, y + 3, &I_Pin_star_7x7);
+                canvas_draw_dot(canvas, x + 5, y + 5);
+                canvas_draw_dot(canvas, x + 4, y + 5);
+                canvas_draw_dot(canvas, x + 6, y + 5);
+                canvas_draw_dot(canvas, x + 5, y + 4);
+                canvas_draw_dot(canvas, x + 5, y + 6);
             } else {
+                const int32_t ax = x + (PIN_CELL_SIZE - 7) / 2;
+                const int32_t ay = y + (PIN_CELL_SIZE - 9) / 2;
                 switch(model->pin.data[i]) {
                 case InputKeyDown:
                     canvas_draw_icon_ex(
-                        canvas, x + 3, y + 2, &I_Pin_arrow_up_7x9, IconRotation180);
+                        canvas, ax, ay, &I_Pin_arrow_up_7x9, IconRotation180);
                     break;
                 case InputKeyUp:
-                    canvas_draw_icon_ex(canvas, x + 3, y + 2, &I_Pin_arrow_up_7x9, IconRotation0);
+                    canvas_draw_icon_ex(canvas, ax, ay, &I_Pin_arrow_up_7x9, IconRotation0);
                     break;
                 case InputKeyLeft:
                     canvas_draw_icon_ex(
-                        canvas, x + 2, y + 3, &I_Pin_arrow_up_7x9, IconRotation270);
+                        canvas, x + (PIN_CELL_SIZE - 7) / 2, ay - 1, &I_Pin_arrow_up_7x9,
+                        IconRotation270);
                     break;
                 case InputKeyRight:
-                    canvas_draw_icon_ex(canvas, x + 2, y + 3, &I_Pin_arrow_up_7x9, IconRotation90);
+                    canvas_draw_icon_ex(
+                        canvas, x + (PIN_CELL_SIZE - 7) / 2, ay - 1, &I_Pin_arrow_up_7x9,
+                        IconRotation90);
                     break;
                 default:
                     furi_crash();
@@ -138,9 +159,8 @@ static void desktop_view_pin_input_draw_cells(Canvas* canvas, DesktopViewPinInpu
                 }
             }
         } else if(i == model->pin.length) {
-            canvas_draw_icon(canvas, x + 4, y + PIN_CELL_WIDTH + 1, &I_Pin_pointer_5x3);
+            canvas_draw_icon(canvas, x + 3, y + PIN_CELL_SIZE + 1, &I_Pin_pointer_5x3);
         }
-        x += PIN_CELL_WIDTH - 1;
     }
 }
 
@@ -150,38 +170,36 @@ static void desktop_view_pin_input_draw(Canvas* canvas, void* context) {
 
     canvas_set_font(canvas, FontSecondary);
     DesktopViewPinInputModel* model = context;
+
+    // KineticOS portrait kit: title from secondary label, rule, PIN grid, pill button
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(
+        canvas, 4, 12, AlignLeft, AlignBottom, model->secondary_str ? model->secondary_str : "Unlock");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+    canvas_set_font(canvas, FontSecondary);
+
     desktop_view_pin_input_draw_cells(canvas, model);
 
-    if((model->pin.length > 0) && !model->locked_input) {
-        canvas_draw_icon(canvas, 4, 53, &I_Pin_back_arrow_10x8);
-        canvas_draw_str(canvas, 16, 60, "= clear");
+    if(model->tertiary_str) {
+        canvas_draw_str_aligned(
+            canvas, 32, 78, AlignCenter, AlignCenter, model->tertiary_str);
+    } else if(!model->locked_input && model->pin.length == 0) {
+        canvas_draw_str_aligned(canvas, 32, 76, AlignCenter, AlignCenter, "Up Down Left Right");
+        canvas_draw_str_aligned(canvas, 32, 86, AlignCenter, AlignCenter, "enter your PIN");
+    }
+
+    if(!model->locked_input && model->pin.length > 0) {
+        canvas_draw_str_aligned(canvas, 32, 86, AlignCenter, AlignCenter, "Back = clear");
     }
 
     if(model->button_label && ((model->pin.length >= MIN_PIN_LENGTH) || model->locked_input)) {
-        elements_button_center(canvas, model->button_label);
-    }
-
-    if(model->primary_str) {
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str(canvas, model->primary_str_x, model->primary_str_y, model->primary_str);
-        canvas_set_font(canvas, FontSecondary);
-    }
-
-    if(model->secondary_str) {
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str(
-            canvas, model->secondary_str_x, model->secondary_str_y, model->secondary_str);
-    }
-
-    if(model->tertiary_str && model->pin.length == 0) {
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(
-            canvas,
-            model->tertiary_str_x,
-            model->tertiary_str_y,
-            AlignCenter,
-            AlignBottom,
-            model->tertiary_str);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rbox(canvas, 3, 104, 58, 15, 4);
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_str_aligned(canvas, 32, 111, AlignCenter, AlignCenter, model->button_label);
+        canvas_set_color(canvas, ColorBlack);
     }
 }
 
@@ -208,6 +226,7 @@ DesktopViewPinInput* desktop_view_pin_input_alloc(void) {
     pin_input->view = view_alloc();
     view_allocate_model(pin_input->view, ViewModelTypeLocking, sizeof(DesktopViewPinInputModel));
     view_set_context(pin_input->view, pin_input);
+    view_set_orientation(pin_input->view, ViewOrientationVertical);
     view_set_draw_callback(pin_input->view, desktop_view_pin_input_draw);
     view_set_input_callback(pin_input->view, desktop_view_pin_input_input);
     pin_input->timer =

@@ -1,6 +1,7 @@
 #include "widget_element_i.h"
 #include <gui/elements.h>
 #include <m-array.h>
+#include "../kinetic_portrait.h"
 
 #define WIDGET_ELEMENT_TEXT_SCROLL_BAR_OFFSET (4)
 
@@ -169,6 +170,28 @@ static void widget_element_text_scroll_draw(Canvas* canvas, WidgetElement* eleme
     furi_mutex_release(element->model_mutex);
 }
 
+static int32_t widget_element_text_scroll_draw_portrait(
+    Canvas* canvas,
+    WidgetElement* element,
+    int32_t y,
+    int32_t bottom) {
+    furi_mutex_acquire(element->model_mutex, FuriWaitForever);
+    WidgetElementTextScrollModel* model = element->model;
+    if(!model->text_formatted && bottom > y) {
+        // Re-target the landscape box to the portrait column before the
+        // (one time, destructive) line formatting runs.
+        model->x = 2;
+        model->y = y;
+        model->width =
+            KINETIC_PORTRAIT_WIDTH - model->x - WIDGET_ELEMENT_TEXT_SCROLL_BAR_OFFSET;
+        model->height = bottom - y;
+    }
+    furi_mutex_release(element->model_mutex);
+
+    widget_element_text_scroll_draw(canvas, element);
+    return bottom;
+}
+
 static bool widget_element_text_scroll_input(InputEvent* event, WidgetElement* element) {
     furi_assert(event);
     furi_assert(element);
@@ -237,6 +260,7 @@ WidgetElement* widget_element_text_scroll_create(
     WidgetElement* text_scroll = malloc(sizeof(WidgetElement));
     text_scroll->parent = NULL;
     text_scroll->draw = widget_element_text_scroll_draw;
+    text_scroll->draw_portrait = widget_element_text_scroll_draw_portrait;
     text_scroll->input = widget_element_text_scroll_input;
     text_scroll->free = widget_element_text_scroll_free;
     text_scroll->model = model;

@@ -4,7 +4,7 @@
 #include <gui/canvas.h>
 #include <toolbox/version.h>
 #include <assets_icons.h>
-#include <dolphin/helpers/dolphin_state.h>
+#include <gui/modules/kinetic_portrait.h>
 #include <dolphin/dolphin.h>
 
 #include "desktop_settings_view_pin_setup_howto.h"
@@ -19,14 +19,19 @@ static void desktop_settings_view_pin_setup_howto_draw(Canvas* canvas, void* mod
     furi_assert(canvas);
     UNUSED(model);
 
-    canvas_draw_icon(canvas, 16, 18, &I_Pin_attention_dpad_29x29);
-    elements_button_right(canvas, "Next");
-
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 64, 0, AlignCenter, AlignTop, "Setting Up PIN");
-
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text(canvas, 58, 24, "Prepare to use\narrows as\nPIN symbols");
+    canvas_clear(canvas);
+    kinetic_portrait_header(canvas, "Set a PIN");
+    canvas_draw_icon(canvas, 17, 24, &I_Pin_attention_dpad_29x29);
+    kinetic_portrait_text(
+        canvas,
+        FontSecondary,
+        KINETIC_PORTRAIT_MARGIN,
+        60,
+        KINETIC_PORTRAIT_COLUMN,
+        100,
+        AlignCenter,
+        "Your PIN is made of arrow presses");
+    kinetic_portrait_buttons(canvas, NULL, NULL, "Next");
 }
 
 static bool desktop_settings_view_pin_setup_howto_input(InputEvent* event, void* context) {
@@ -58,6 +63,7 @@ DesktopSettingsViewPinSetupHowto* desktop_settings_view_pin_setup_howto_alloc(vo
     DesktopSettingsViewPinSetupHowto* view = malloc(sizeof(DesktopSettingsViewPinSetupHowto));
     view->view = view_alloc();
     view_set_context(view->view, view);
+    view_set_orientation(view->view, ViewOrientationVertical);
     view_set_draw_callback(view->view, desktop_settings_view_pin_setup_howto_draw);
     view_set_input_callback(view->view, desktop_settings_view_pin_setup_howto_input);
 

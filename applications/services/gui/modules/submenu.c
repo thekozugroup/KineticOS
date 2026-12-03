@@ -3,6 +3,7 @@
 #include <gui/elements.h>
 #include <furi.h>
 #include <m-array.h>
+#include "kinetic_portrait.h"
 
 struct Submenu {
     View* view;
@@ -63,60 +64,94 @@ static void submenu_process_up(Submenu* submenu);
 static void submenu_process_down(Submenu* submenu);
 static void submenu_process_ok(Submenu* submenu, InputType input_type);
 
+// KineticOS portrait list (64 x 128): Kinetic UI Kit title + rule, radius 4
+// focus pills, thin scroll track on the right edge.
+#define SUBMENU_ROW_PITCH      (16)
+#define SUBMENU_ROW_Y_HEADER   (19)
+#define SUBMENU_ROW_Y_NO_TITLE (4)
+#define SUBMENU_ROWS_HEADER    (6)
+#define SUBMENU_ROWS_NO_TITLE  (7)
+#define SUBMENU_LABEL_X        (8)
+#define SUBMENU_LABEL_WIDTH    (51)
+#define SUBMENU_TRACK_X        (62)
+#define SUBMENU_ITEMS_ON_SCREEN(model) \
+    (furi_string_empty((model)->header) ? SUBMENU_ROWS_NO_TITLE : SUBMENU_ROWS_HEADER)
+
+static void submenu_draw_scrollbar(
+    Canvas* canvas,
+    int32_t top,
+    size_t rows,
+    size_t window_position,
+    size_t count) {
+    if(count <= rows) return;
+    const int32_t track_h = (int32_t)rows * SUBMENU_ROW_PITCH - 1;
+    canvas_set_color(canvas, ColorBlack);
+    for(int32_t y = 0; y < track_h; y += 2) {
+        canvas_draw_dot(canvas, SUBMENU_TRACK_X + 1, top + y);
+    }
+    int32_t thumb_h = track_h * (int32_t)rows / (int32_t)count;
+    if(thumb_h < 6) thumb_h = 6;
+    const size_t max_scroll = count - rows;
+    const size_t scroll = window_position > max_scroll ? max_scroll : window_position;
+    const int32_t thumb_y = top + (track_h - thumb_h) * (int32_t)scroll / (int32_t)max_scroll;
+    canvas_draw_box(canvas, SUBMENU_TRACK_X, thumb_y, 2, thumb_h);
+}
+
 static void submenu_view_draw_callback(Canvas* canvas, void* _model) {
     SubmenuModel* model = _model;
 
-    const uint8_t item_height = 16;
-    uint8_t item_width = canvas_width(canvas) - 5;
-
     canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
 
-    if(!furi_string_empty(model->header)) {
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str(canvas, 4, 11, furi_string_get_cstr(model->header));
+    const bool has_header = !furi_string_empty(model->header);
+    if(has_header) {
+        kinetic_portrait_header(canvas, furi_string_get_cstr(model->header));
     }
 
-    canvas_set_font(canvas, FontSecondary);
+    const int32_t top = has_header ? SUBMENU_ROW_Y_HEADER : SUBMENU_ROW_Y_NO_TITLE;
+    const size_t items_on_screen = SUBMENU_ITEMS_ON_SCREEN(model);
+    FuriString* disp_str = furi_string_alloc();
 
     size_t position = 0;
     SubmenuItemArray_it_t it;
     for(SubmenuItemArray_it(it, model->items); !SubmenuItemArray_end_p(it);
         SubmenuItemArray_next(it)) {
         const size_t item_position = position - model->window_position;
-        const size_t items_on_screen = furi_string_empty(model->header) ? 4 : 3;
-        uint8_t y_offset = furi_string_empty(model->header) ? 0 : 16;
 
         if(item_position < items_on_screen) {
+            const int32_t y = top + (int32_t)item_position * SUBMENU_ROW_PITCH;
+            canvas_set_color(canvas, ColorBlack);
             if(position == model->position) {
-                canvas_set_color(canvas, ColorBlack);
-                elements_slightly_rounded_box(
-                    canvas,
-                    0,
-                    y_offset + (item_position * item_height) + 1,
-                    item_width,
-                    item_height - 2);
+                canvas_draw_rbox(canvas, 3, y, 58, SUBMENU_ROW_PITCH - 1, 4);
                 canvas_set_color(canvas, ColorWhite);
-            } else {
-                canvas_set_color(canvas, ColorBlack);
             }
 
-            FuriString* disp_str;
-            disp_str = furi_string_alloc_set(SubmenuItemArray_cref(it)->label);
-            elements_string_fit_width(canvas, disp_str, item_width - (6 * 2));
-
-            canvas_draw_str(
+            furi_string_set(disp_str, SubmenuItemArray_cref(it)->label);
+            canvas_set_font(canvas, FontPrimary);
+            if(canvas_string_width(canvas, furi_string_get_cstr(disp_str)) >
+               SUBMENU_LABEL_WIDTH) {
+                canvas_set_font(canvas, FontSecondary);
+                elements_string_fit_width(canvas, disp_str, SUBMENU_LABEL_WIDTH);
+            }
+            canvas_draw_str_aligned(
                 canvas,
-                6,
-                y_offset + (item_position * item_height) + item_height - 4,
+                SUBMENU_LABEL_X,
+                y + 7,
+                AlignLeft,
+                AlignCenter,
                 furi_string_get_cstr(disp_str));
-
-            furi_string_free(disp_str);
         }
 
         position++;
     }
+    furi_string_free(disp_str);
 
-    elements_scrollbar(canvas, model->position, SubmenuItemArray_size(model->items));
+    submenu_draw_scrollbar(
+        canvas,
+        top,
+        items_on_screen,
+        model->window_position,
+        SubmenuItemArray_size(model->items));
 }
 
 static bool submenu_view_input_callback(InputEvent* event, void* context) {
@@ -156,6 +191,8 @@ static bool submenu_view_input_callback(InputEvent* event, void* context) {
 Submenu* submenu_alloc(void) {
     Submenu* submenu = malloc(sizeof(Submenu));
     submenu->view = view_alloc();
+    // KineticOS: portrait list
+    view_set_orientation(submenu->view, ViewOrientationVertical);
     view_set_context(submenu->view, submenu);
     view_allocate_model(submenu->view, ViewModelTypeLocking, sizeof(SubmenuModel));
     view_set_draw_callback(submenu->view, submenu_view_draw_callback);
@@ -326,7 +363,7 @@ void submenu_set_selected_item(Submenu* submenu, uint32_t index) {
                 model->window_position -= 1;
             }
 
-            const size_t items_on_screen = furi_string_empty(model->header) ? 4 : 3;
+            const size_t items_on_screen = SUBMENU_ITEMS_ON_SCREEN(model);
 
             if(items_size <= items_on_screen) {
                 model->window_position = 0;
@@ -345,7 +382,7 @@ void submenu_process_up(Submenu* submenu) {
         submenu->view,
         SubmenuModel * model,
         {
-            const size_t items_on_screen = furi_string_empty(model->header) ? 4 : 3;
+            const size_t items_on_screen = SUBMENU_ITEMS_ON_SCREEN(model);
             const size_t items_size = SubmenuItemArray_size(model->items);
 
             if(model->position > 0) {
@@ -368,7 +405,7 @@ void submenu_process_down(Submenu* submenu) {
         submenu->view,
         SubmenuModel * model,
         {
-            const size_t items_on_screen = furi_string_empty(model->header) ? 4 : 3;
+            const size_t items_on_screen = SUBMENU_ITEMS_ON_SCREEN(model);
             const size_t items_size = SubmenuItemArray_size(model->items);
 
             if(model->position < items_size - 1) {

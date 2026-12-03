@@ -21,151 +21,193 @@ typedef struct {
     BadUsbHidInterface interface;
 } BadUsbModel;
 
+#define BAD_USB_MARGIN   4
+#define BAD_USB_COLUMN   56
+#define BAD_USB_CENTER   32
+#define BAD_USB_PILL_H   12
+#define BAD_USB_PILL_GAP 1
+
+typedef enum {
+    BadUsbPillLeft,
+    BadUsbPillCenter,
+    BadUsbPillRight,
+} BadUsbPill;
+
+// Kinetic pill row: full width, radius 4, key glyph + label in white
+static void bad_usb_draw_pill(Canvas* canvas, int32_t y, BadUsbPill pill, const char* label) {
+    const int32_t x = 2;
+    const int32_t width = 60;
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_rbox(canvas, x, y, width, BAD_USB_PILL_H, 4);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontSecondary);
+
+    FuriString* text = furi_string_alloc_set(label);
+    elements_string_fit_width(canvas, text, width - 18);
+    const int32_t text_y = y + BAD_USB_PILL_H / 2 + 1;
+    if(pill == BadUsbPillLeft) {
+        canvas_draw_icon(canvas, x + 4, y + 3, &I_ButtonLeft_4x7);
+        canvas_draw_str_aligned(
+            canvas, x + 12, text_y, AlignLeft, AlignCenter, furi_string_get_cstr(text));
+    } else if(pill == BadUsbPillRight) {
+        canvas_draw_icon(canvas, x + width - 8, y + 3, &I_ButtonRight_4x7);
+        canvas_draw_str_aligned(
+            canvas, x + width - 12, text_y, AlignRight, AlignCenter, furi_string_get_cstr(text));
+    } else {
+        const int32_t text_width = canvas_string_width(canvas, furi_string_get_cstr(text));
+        int32_t start = BAD_USB_CENTER - (text_width + 10) / 2;
+        if(start < x + 2) start = x + 2;
+        canvas_draw_icon(canvas, start, y + 3, &I_ButtonCenter_7x7);
+        canvas_draw_str_aligned(
+            canvas, start + 10, text_y, AlignLeft, AlignCenter, furi_string_get_cstr(text));
+    }
+    furi_string_free(text);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+// Stack up to three pills (left, center, right) from the bottom edge
+static void bad_usb_draw_pills(
+    Canvas* canvas,
+    const char* left,
+    const char* center,
+    const char* right) {
+    const char* labels[3] = {left, center, right};
+    const BadUsbPill kinds[3] = {BadUsbPillLeft, BadUsbPillCenter, BadUsbPillRight};
+    int32_t count = 0;
+    for(size_t i = 0; i < 3; i++) {
+        if(labels[i]) count++;
+    }
+    int32_t y = canvas_height(canvas) - count * (BAD_USB_PILL_H + BAD_USB_PILL_GAP) +
+                BAD_USB_PILL_GAP;
+    for(size_t i = 0; i < 3; i++) {
+        if(!labels[i]) continue;
+        bad_usb_draw_pill(canvas, y, kinds[i], labels[i]);
+        y += BAD_USB_PILL_H + BAD_USB_PILL_GAP;
+    }
+}
+
+static void bad_usb_draw_percent(Canvas* canvas, const BadUsbModel* model, bool done) {
+    FuriString* text = furi_string_alloc();
+    size_t percent = 0;
+    if(done) {
+        percent = 100;
+    } else if(model->state.line_nb > 0 && model->state.line_cur > 0) {
+        percent = ((model->state.line_cur - 1) * 100) / model->state.line_nb;
+    }
+    furi_string_printf(text, "%zu", percent);
+    canvas_set_font(canvas, FontBigNumbers);
+    const int32_t width = canvas_string_width(canvas, furi_string_get_cstr(text)) + 2 + 10;
+    const int32_t x = BAD_USB_CENTER - width / 2;
+    canvas_draw_str_aligned(canvas, x, 56, AlignLeft, AlignBottom, furi_string_get_cstr(text));
+    canvas_draw_icon(canvas, x + width - 10, 42, &I_Percent_10x14);
+    furi_string_free(text);
+}
+
+static void bad_usb_draw_status(Canvas* canvas, int32_t y, const char* line1, const char* line2) {
+    canvas_set_font(canvas, FontSecondary);
+    FuriString* text = furi_string_alloc();
+    if(line1) {
+        furi_string_set(text, line1);
+        elements_string_fit_width(canvas, text, BAD_USB_COLUMN);
+        canvas_draw_str_aligned(
+            canvas, BAD_USB_CENTER, y, AlignCenter, AlignTop, furi_string_get_cstr(text));
+    }
+    if(line2) {
+        furi_string_set(text, line2);
+        elements_string_fit_width(canvas, text, BAD_USB_COLUMN);
+        canvas_draw_str_aligned(
+            canvas, BAD_USB_CENTER, y + 10, AlignCenter, AlignTop, furi_string_get_cstr(text));
+    }
+    furi_string_free(text);
+}
+
 static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
     BadUsbModel* model = _model;
+    const bool ble = model->interface == BadUsbHidInterfaceBle;
 
-    FuriString* disp_str;
-    disp_str = furi_string_alloc_set(model->file_name);
-    elements_string_fit_width(canvas, disp_str, 128 - 2);
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+
+    // Heading: left-aligned title and rule
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, BAD_USB_MARGIN, 12, AlignLeft, AlignBottom, "Bad USB");
+    canvas_draw_line(canvas, BAD_USB_MARGIN, 15, BAD_USB_MARGIN + BAD_USB_COLUMN - 1, 15);
+
+    // Script name, then interface and keyboard layout
+    FuriString* disp_str = furi_string_alloc_set(model->file_name);
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str(canvas, 2, 8, furi_string_get_cstr(disp_str));
-
-    if(strlen(model->layout) == 0) {
-        furi_string_set(disp_str, "(default)");
-    } else {
-        furi_string_printf(disp_str, "(%s)", model->layout);
-    }
-    elements_string_fit_width(canvas, disp_str, 128 - 2);
-    canvas_draw_str(
-        canvas, 2, 8 + canvas_current_font_height(canvas), furi_string_get_cstr(disp_str));
-
-    furi_string_reset(disp_str);
-
-    if(model->interface == BadUsbHidInterfaceBle) {
-        canvas_draw_icon(canvas, 22, 24, &I_Bad_BLE_48x22);
-    } else {
-        canvas_draw_icon(canvas, 22, 24, &I_UsbTree_48x22);
-    }
+    elements_string_fit_width(canvas, disp_str, BAD_USB_COLUMN);
+    canvas_draw_str_aligned(
+        canvas, BAD_USB_MARGIN, 19, AlignLeft, AlignTop, furi_string_get_cstr(disp_str));
+    furi_string_printf(
+        disp_str,
+        "%s - %s",
+        ble ? "BLE" : "USB",
+        strlen(model->layout) ? model->layout : "default");
+    elements_string_fit_width(canvas, disp_str, BAD_USB_COLUMN);
+    canvas_draw_str_aligned(
+        canvas, BAD_USB_MARGIN, 29, AlignLeft, AlignTop, furi_string_get_cstr(disp_str));
 
     BadUsbWorkerState state = model->state.state;
 
-    if((state == BadUsbStateIdle) || (state == BadUsbStateDone) ||
-       (state == BadUsbStateNotConnected)) {
-        elements_button_center(canvas, "Run");
-        if(model->interface == BadUsbHidInterfaceBle) {
-            elements_button_right(canvas, "USB");
-            elements_button_left(canvas, "Config");
-        } else {
-            elements_button_right(canvas, "BLE");
-            elements_button_left(canvas, "Layout");
-        }
-    } else if((state == BadUsbStateRunning) || (state == BadUsbStateDelay)) {
-        elements_button_center(canvas, "Stop");
-        if(!model->pause_wait) {
-            elements_button_right(canvas, "Pause");
-        }
-    } else if(state == BadUsbStatePaused) {
-        elements_button_center(canvas, "End");
-        elements_button_right(canvas, "Resume");
-    } else if(state == BadUsbStateWaitForBtn) {
-        elements_button_center(canvas, "Press to continue");
-    } else if(state == BadUsbStateWillRun) {
-        elements_button_center(canvas, "Cancel");
-    }
-
     if(state == BadUsbStateNotConnected) {
-        canvas_draw_icon(canvas, 4, 26, &I_Clock_18x18);
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "Connect");
-        canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "to device");
+        canvas_draw_str_aligned(canvas, BAD_USB_CENTER, 46, AlignCenter, AlignTop, "Connect");
+        bad_usb_draw_status(canvas, 59, "to a computer", NULL);
     } else if(state == BadUsbStateWillRun) {
-        canvas_draw_icon(canvas, 4, 26, &I_Clock_18x18);
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "Will run");
-        canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "on connect");
+        canvas_draw_str_aligned(canvas, BAD_USB_CENTER, 46, AlignCenter, AlignTop, "Armed");
+        bad_usb_draw_status(canvas, 59, "Runs when", "connected");
     } else if(state == BadUsbStateFileError) {
-        canvas_draw_icon(canvas, 4, 26, &I_Error_18x18);
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "File");
-        canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "ERROR");
+        canvas_draw_str_aligned(canvas, BAD_USB_CENTER, 46, AlignCenter, AlignTop, "File error");
+        bad_usb_draw_status(canvas, 59, "Can't open", "this script");
     } else if(state == BadUsbStateScriptError) {
-        canvas_draw_icon(canvas, 4, 26, &I_Error_18x18);
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 127, 33, AlignRight, AlignBottom, "ERROR:");
-        canvas_set_font(canvas, FontSecondary);
-        furi_string_printf(disp_str, "line %zu", model->state.error_line);
         canvas_draw_str_aligned(
-            canvas, 127, 46, AlignRight, AlignBottom, furi_string_get_cstr(disp_str));
-        furi_string_reset(disp_str);
-
-        furi_string_set_str(disp_str, model->state.error);
-        elements_string_fit_width(canvas, disp_str, canvas_width(canvas));
-        canvas_draw_str_aligned(
-            canvas, 127, 56, AlignRight, AlignBottom, furi_string_get_cstr(disp_str));
-        furi_string_reset(disp_str);
+            canvas, BAD_USB_CENTER, 42, AlignCenter, AlignTop, "Script error");
+        furi_string_printf(disp_str, "Line %zu", model->state.error_line);
+        bad_usb_draw_status(
+            canvas, 55, furi_string_get_cstr(disp_str), model->state.error);
     } else if(state == BadUsbStateIdle) {
-        canvas_draw_icon(canvas, 4, 26, &I_Smile_18x18);
-        canvas_set_font(canvas, FontBigNumbers);
-        canvas_draw_str_aligned(canvas, 114, 40, AlignRight, AlignBottom, "0");
-        canvas_draw_icon(canvas, 117, 26, &I_Percent_10x14);
+        bad_usb_draw_percent(canvas, model, false);
+        bad_usb_draw_status(canvas, 61, "Ready", NULL);
     } else if(state == BadUsbStateRunning) {
-        if(model->anim_frame == 0) {
-            canvas_draw_icon(canvas, 4, 23, &I_EviSmile1_18x21);
-        } else {
-            canvas_draw_icon(canvas, 4, 23, &I_EviSmile2_18x21);
-        }
-        canvas_set_font(canvas, FontBigNumbers);
-        furi_string_printf(
-            disp_str, "%zu", ((model->state.line_cur - 1) * 100) / model->state.line_nb);
-        canvas_draw_str_aligned(
-            canvas, 114, 40, AlignRight, AlignBottom, furi_string_get_cstr(disp_str));
-        furi_string_reset(disp_str);
-        canvas_draw_icon(canvas, 117, 26, &I_Percent_10x14);
+        bad_usb_draw_percent(canvas, model, false);
+        bad_usb_draw_status(canvas, 61, "Running", NULL);
     } else if(state == BadUsbStateDone) {
-        canvas_draw_icon(canvas, 4, 23, &I_EviSmile1_18x21);
-        canvas_set_font(canvas, FontBigNumbers);
-        canvas_draw_str_aligned(canvas, 114, 40, AlignRight, AlignBottom, "100");
-        furi_string_reset(disp_str);
-        canvas_draw_icon(canvas, 117, 26, &I_Percent_10x14);
+        bad_usb_draw_percent(canvas, model, true);
+        bad_usb_draw_status(canvas, 61, "Done", NULL);
     } else if(state == BadUsbStateDelay) {
-        if(model->anim_frame == 0) {
-            canvas_draw_icon(canvas, 4, 23, &I_EviWaiting1_18x21);
-        } else {
-            canvas_draw_icon(canvas, 4, 23, &I_EviWaiting2_18x21);
-        }
-        canvas_set_font(canvas, FontBigNumbers);
-        furi_string_printf(
-            disp_str, "%zu", ((model->state.line_cur - 1) * 100) / model->state.line_nb);
-        canvas_draw_str_aligned(
-            canvas, 114, 40, AlignRight, AlignBottom, furi_string_get_cstr(disp_str));
-        furi_string_reset(disp_str);
-        canvas_draw_icon(canvas, 117, 26, &I_Percent_10x14);
-        canvas_set_font(canvas, FontSecondary);
-        furi_string_printf(disp_str, "delay %lus", model->state.delay_remain);
-        canvas_draw_str_aligned(
-            canvas, 127, 50, AlignRight, AlignBottom, furi_string_get_cstr(disp_str));
-        furi_string_reset(disp_str);
-    } else if((state == BadUsbStatePaused) || (state == BadUsbStateWaitForBtn)) {
-        if(model->anim_frame == 0) {
-            canvas_draw_icon(canvas, 4, 23, &I_EviWaiting1_18x21);
-        } else {
-            canvas_draw_icon(canvas, 4, 23, &I_EviWaiting2_18x21);
-        }
-        canvas_set_font(canvas, FontBigNumbers);
-        furi_string_printf(
-            disp_str, "%zu", ((model->state.line_cur - 1) * 100) / model->state.line_nb);
-        canvas_draw_str_aligned(
-            canvas, 114, 40, AlignRight, AlignBottom, furi_string_get_cstr(disp_str));
-        furi_string_reset(disp_str);
-        canvas_draw_icon(canvas, 117, 26, &I_Percent_10x14);
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, 127, 50, AlignRight, AlignBottom, "Paused");
-        furi_string_reset(disp_str);
+        bad_usb_draw_percent(canvas, model, false);
+        furi_string_printf(disp_str, "Wait %lus", model->state.delay_remain);
+        bad_usb_draw_status(canvas, 61, furi_string_get_cstr(disp_str), NULL);
+    } else if(state == BadUsbStatePaused) {
+        bad_usb_draw_percent(canvas, model, false);
+        bad_usb_draw_status(canvas, 61, "Paused", NULL);
+    } else if(state == BadUsbStateWaitForBtn) {
+        bad_usb_draw_percent(canvas, model, false);
+        bad_usb_draw_status(canvas, 61, "Waiting for", "your OK");
     } else {
-        canvas_draw_icon(canvas, 4, 26, &I_Clock_18x18);
+        bad_usb_draw_status(canvas, 50, "Loading...", NULL);
     }
 
     furi_string_free(disp_str);
+
+    // Pill rows stack from the bottom, same keys as before
+    if((state == BadUsbStateIdle) || (state == BadUsbStateDone) ||
+       (state == BadUsbStateNotConnected)) {
+        bad_usb_draw_pills(canvas, ble ? "Config" : "Layout", "Run", ble ? "USB" : "BLE");
+    } else if((state == BadUsbStateRunning) || (state == BadUsbStateDelay)) {
+        bad_usb_draw_pills(canvas, NULL, "Stop", model->pause_wait ? NULL : "Pause");
+    } else if(state == BadUsbStatePaused) {
+        bad_usb_draw_pills(canvas, NULL, "End", "Resume");
+    } else if(state == BadUsbStateWaitForBtn) {
+        bad_usb_draw_pills(canvas, NULL, "Continue", NULL);
+    } else if(state == BadUsbStateWillRun) {
+        bad_usb_draw_pills(canvas, NULL, "Cancel", NULL);
+    }
 }
 
 static bool bad_usb_input_callback(InputEvent* event, void* context) {
@@ -210,6 +252,7 @@ BadUsb* bad_usb_view_alloc(void) {
     bad_usb->view = view_alloc();
     view_allocate_model(bad_usb->view, ViewModelTypeLocking, sizeof(BadUsbModel));
     view_set_context(bad_usb->view, bad_usb);
+    view_set_orientation(bad_usb->view, ViewOrientationVertical);
     view_set_draw_callback(bad_usb->view, bad_usb_draw_callback);
     view_set_input_callback(bad_usb->view, bad_usb_input_callback);
 

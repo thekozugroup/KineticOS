@@ -30,41 +30,72 @@ static void menu_process_up(Menu* menu);
 static void menu_process_down(Menu* menu);
 static void menu_process_ok(Menu* menu);
 
+// KineticOS portrait menu (64 x 128): seven 17 px rows, focused row as a
+// radius 4 pill. Long lists wrap around with the focus kept in the middle.
+#define MENU_ROWS      (7)
+#define MENU_ROW_PITCH (17)
+#define MENU_ROW_Y     (4)
+#define MENU_ICON_X    (6)
+#define MENU_LABEL_X   (22)
+#define MENU_LABEL_W   (36)
+
 static void menu_draw_callback(Canvas* canvas, void* _model) {
     MenuModel* model = _model;
 
     canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
 
-    size_t position = model->position;
-    size_t items_count = MenuItemArray_size(model->items);
-    if(items_count) {
-        MenuItem* item;
-        size_t shift_position;
-        // First line
+    const size_t position = model->position;
+    const size_t items_count = MenuItemArray_size(model->items);
+    if(!items_count) {
         canvas_set_font(canvas, FontSecondary);
-        shift_position = (0 + position + items_count - 1) % items_count;
-        item = MenuItemArray_get(model->items, shift_position);
-        canvas_draw_icon_animation(canvas, 4, 3, item->icon);
-        canvas_draw_str(canvas, 22, 14, item->label);
-        // Second line main
-        canvas_set_font(canvas, FontPrimary);
-        shift_position = (1 + position + items_count - 1) % items_count;
-        item = MenuItemArray_get(model->items, shift_position);
-        canvas_draw_icon_animation(canvas, 4, 25, item->icon);
-        canvas_draw_str(canvas, 22, 36, item->label);
-        // Third line
-        canvas_set_font(canvas, FontSecondary);
-        shift_position = (2 + position + items_count - 1) % items_count;
-        item = MenuItemArray_get(model->items, shift_position);
-        canvas_draw_icon_animation(canvas, 4, 47, item->icon);
-        canvas_draw_str(canvas, 22, 58, item->label);
-        // Frame and scrollbar
-        elements_frame(canvas, 0, 21, 128 - 5, 21);
-        elements_scrollbar(canvas, position, items_count);
-    } else {
-        canvas_draw_str(canvas, 2, 32, "Empty");
-        elements_scrollbar(canvas, 0, 0);
+        canvas_draw_str_aligned(canvas, 32, 64, AlignCenter, AlignCenter, "Empty");
+        return;
     }
+
+    const bool wrap = items_count > MENU_ROWS;
+    const size_t rows = wrap ? MENU_ROWS : items_count;
+    const size_t first = wrap ? (position + items_count - MENU_ROWS / 2) % items_count : 0;
+    FuriString* label = furi_string_alloc();
+
+    for(size_t row = 0; row < rows; row++) {
+        const size_t index = (first + row) % items_count;
+        const MenuItem* item = MenuItemArray_cget(model->items, index);
+        const int32_t y = MENU_ROW_Y + (int32_t)row * MENU_ROW_PITCH;
+        const bool focused = index == position;
+
+        canvas_set_color(canvas, ColorBlack);
+        if(focused) {
+            canvas_draw_rbox(canvas, 2, y, 60, MENU_ROW_PITCH - 1, 4);
+            canvas_set_color(canvas, ColorWhite);
+        }
+
+        if(item->icon) {
+            const int32_t icon_h = icon_animation_get_height(item->icon);
+            const int32_t icon_w = icon_animation_get_width(item->icon);
+            if(icon_w <= 14 && icon_h <= 14) {
+                canvas_draw_icon_animation(
+                    canvas, MENU_ICON_X, y + (MENU_ROW_PITCH - 1 - icon_h) / 2, item->icon);
+            }
+        }
+
+        furi_string_set(label, item->label ? item->label : "");
+        canvas_set_font(canvas, focused ? FontPrimary : FontSecondary);
+        if(canvas_string_width(canvas, furi_string_get_cstr(label)) > MENU_LABEL_W) {
+            canvas_set_font(canvas, FontSecondary);
+            elements_string_fit_width(canvas, label, MENU_LABEL_W);
+        }
+        canvas_draw_str_aligned(
+            canvas,
+            MENU_LABEL_X,
+            y + (MENU_ROW_PITCH - 1) / 2,
+            AlignLeft,
+            AlignCenter,
+            furi_string_get_cstr(label));
+    }
+
+    furi_string_free(label);
+    canvas_set_color(canvas, ColorBlack);
 }
 
 static bool menu_input_callback(InputEvent* event, void* context) {
@@ -126,6 +157,8 @@ static void menu_exit(void* context) {
 Menu* menu_alloc(void) {
     Menu* menu = malloc(sizeof(Menu));
     menu->view = view_alloc();
+    // KineticOS: portrait menu
+    view_set_orientation(menu->view, ViewOrientationVertical);
     view_set_context(menu->view, menu);
     view_allocate_model(menu->view, ViewModelTypeLocking, sizeof(MenuModel));
     view_set_draw_callback(menu->view, menu_draw_callback);

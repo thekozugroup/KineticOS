@@ -4,6 +4,7 @@
 #include <gui/icon_i.h>
 #include "../hid.h"
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidKeyboard"
 
@@ -39,9 +40,12 @@ typedef struct {
     int8_t x;
     int8_t y;
 } HidKeyboardPoint;
-// 4 BY 12
-#define MARGIN_TOP   0
-#define MARGIN_LEFT  3
+// 7 rows by 12 columns. In portrait each row is drawn as two lines of six
+// keys; navigation still walks the full 12 column row.
+#define MARGIN_TOP   17
+#define MARGIN_LEFT  2
+#define HALF_COLUMNS 6
+#define VISIBLE_ROWS 4
 #define KEY_WIDTH    11
 #define KEY_HEIGHT   13
 #define KEY_PADDING  -1
@@ -195,20 +199,21 @@ const HidKeyboardKey hid_keyboard_keyset[ROW_COUNT][COLUMN_COUNT] = {
 static void hid_keyboard_draw_key(
     Canvas* canvas,
     HidKeyboardModel* model,
-    uint8_t x,
-    uint8_t y,
+    int32_t px,
+    int32_t py,
+    uint8_t span,
     HidKeyboardKey key,
     bool selected) {
-    if(!key.width) return;
+    if(!key.width || !span) return;
 
     canvas_set_color(canvas, ColorBlack);
-    uint8_t keyWidth = KEY_WIDTH * key.width + KEY_PADDING * (key.width - 1);
+    uint8_t keyWidth = KEY_WIDTH * span + KEY_PADDING * (span - 1);
     if(selected) {
         // Draw a filled box
         elements_slightly_rounded_box(
             canvas,
-            MARGIN_LEFT + x * (KEY_WIDTH + KEY_PADDING),
-            MARGIN_TOP + y * (KEY_HEIGHT + KEY_PADDING),
+            px,
+            py,
             keyWidth,
             KEY_HEIGHT);
         canvas_set_color(canvas, ColorWhite);
@@ -216,8 +221,8 @@ static void hid_keyboard_draw_key(
         // Draw a framed box
         elements_slightly_rounded_frame(
             canvas,
-            MARGIN_LEFT + x * (KEY_WIDTH + KEY_PADDING),
-            MARGIN_TOP + y * (KEY_HEIGHT + KEY_PADDING),
+            px,
+            py,
             keyWidth,
             KEY_HEIGHT);
     }
@@ -237,8 +242,8 @@ static void hid_keyboard_draw_key(
         // Draw the icon centered on the button
         canvas_draw_icon(
             canvas,
-            MARGIN_LEFT + x * (KEY_WIDTH + KEY_PADDING) + keyWidth / 2 - key_icon->width / 2,
-            MARGIN_TOP + y * (KEY_HEIGHT + KEY_PADDING) + KEY_HEIGHT / 2 - key_icon->height / 2,
+            px + keyWidth / 2 - key_icon->width / 2,
+            py + KEY_HEIGHT / 2 - key_icon->height / 2,
             key_icon);
 
         return;
@@ -249,8 +254,8 @@ static void hid_keyboard_draw_key(
 
         canvas_draw_str_aligned(
             canvas,
-            MARGIN_LEFT + x * (KEY_WIDTH + KEY_PADDING) + keyWidth / 2 + 1,
-            MARGIN_TOP + y * (KEY_HEIGHT + KEY_PADDING) + KEY_HEIGHT / 2 + 1,
+            px + keyWidth / 2 + 1,
+            py + KEY_HEIGHT / 2 + 1,
             AlignCenter,
             AlignCenter,
             key_str);
@@ -273,8 +278,8 @@ static void hid_keyboard_draw_key(
         // Draw the icon centered on the button
         canvas_draw_icon(
             canvas,
-            MARGIN_LEFT + x * (KEY_WIDTH + KEY_PADDING) + keyWidth / 2 - key_icon->width / 2,
-            MARGIN_TOP + y * (KEY_HEIGHT + KEY_PADDING) + KEY_HEIGHT / 2 - key_icon->height / 2,
+            px + keyWidth / 2 - key_icon->width / 2,
+            py + KEY_HEIGHT / 2 - key_icon->height / 2,
             key_icon);
 
         return;
@@ -292,8 +297,8 @@ static void hid_keyboard_draw_key(
 
         canvas_draw_str_aligned(
             canvas,
-            MARGIN_LEFT + x * (KEY_WIDTH + KEY_PADDING) + keyWidth / 2 + 1,
-            MARGIN_TOP + y * (KEY_HEIGHT + KEY_PADDING) + KEY_HEIGHT / 2 + key_offset,
+            px + keyWidth / 2 + 1,
+            py + KEY_HEIGHT / 2 + key_offset,
             AlignCenter,
             AlignCenter,
             key_str);
@@ -306,35 +311,26 @@ static void hid_keyboard_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidKeyboardModel* model = context;
 
-    // Header
+    hid_kinetic_header(canvas, "Keys", model->connected);
+
 #ifdef HID_TRANSPORT_BLE
     if(!model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-        canvas_set_font(canvas, FontPrimary);
-        elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "Keyboard");
-
-        canvas_draw_icon(canvas, 68, 3, &I_Pin_back_arrow_10x8);
         canvas_set_font(canvas, FontSecondary);
-        elements_multiline_text_aligned(canvas, 127, 4, AlignRight, AlignTop, "Hold to exit");
-
-        elements_multiline_text_aligned(
-            canvas, 4, 60, AlignLeft, AlignBottom, "Waiting for Connection...");
+        canvas_draw_str_aligned(canvas, 32, 52, AlignCenter, AlignTop, "Waiting for");
+        canvas_draw_str_aligned(canvas, 32, 62, AlignCenter, AlignTop, "connection...");
+        hid_kinetic_footer(canvas, "Hold");
         return; // Dont render the keyboard if we are not yet connected
     }
 #endif
 
     canvas_set_font(canvas, FontKeyboard);
-    // Start shifting the all keys up if on the next row (Scrolling)
-    uint8_t initY = model->y == 0 ? 0 : 1;
+    // Keep one row of context above the selection while scrolling
+    uint8_t initY = model->y == 0 ? 0 : model->y - 1;
+    if(initY > ROW_COUNT - VISIBLE_ROWS) initY = ROW_COUNT - VISIBLE_ROWS;
 
-    if(model->y > 5) {
-        initY = model->y - 4;
-    }
-
-    elements_scrollbar(canvas, initY, 3);
-
-    for(uint8_t y = initY; y < ROW_COUNT; y++) {
+    for(uint8_t y = initY; y < ROW_COUNT && y < initY + VISIBLE_ROWS; y++) {
         const HidKeyboardKey* keyboardKeyRow = hid_keyboard_keyset[y];
+        const uint8_t line = (y - initY) * 2;
         uint8_t x = 0;
         for(uint8_t i = 0; i < COLUMN_COUNT; i++) {
             HidKeyboardKey key = keyboardKeyRow[i];
@@ -344,16 +340,29 @@ static void hid_keyboard_draw_callback(Canvas* canvas, void* context) {
             // Deselect when the button clicked or not hovered
             bool keySelected = (x <= model->x && model->x < (x + key.width)) && y == model->y;
             bool backSelected = model->back_pressed && key.value == HID_KEYBOARD_DELETE;
-            hid_keyboard_draw_key(
-                canvas,
-                model,
-                x,
-                y - initY,
-                key,
-                (!model->ok_pressed && keySelected) || backSelected);
+            bool selected = (!model->ok_pressed && keySelected) || backSelected;
+
+            // A key that crosses the middle is drawn on both lines
+            for(uint8_t half = 0; half < 2; half++) {
+                const uint8_t half_start = half * HALF_COLUMNS;
+                const uint8_t half_end = half_start + HALF_COLUMNS;
+                const uint8_t start = MAX(x, half_start);
+                const uint8_t end = MIN(x + key.width, half_end);
+                if(start >= end) continue;
+                hid_keyboard_draw_key(
+                    canvas,
+                    model,
+                    MARGIN_LEFT + (start - half_start) * (KEY_WIDTH + KEY_PADDING),
+                    MARGIN_TOP + (line + half) * (KEY_HEIGHT + KEY_PADDING),
+                    end - start,
+                    key,
+                    selected);
+            }
             x += key.width;
         }
     }
+
+    hid_kinetic_footer(canvas, "Hold");
 }
 
 static uint8_t hid_keyboard_get_selected_key(HidKeyboardModel* model) {
@@ -473,6 +482,7 @@ HidKeyboard* hid_keyboard_alloc(Hid* bt_hid) {
     HidKeyboard* hid_keyboard = malloc(sizeof(HidKeyboard));
     hid_keyboard->view = view_alloc();
     hid_keyboard->hid = bt_hid;
+    view_set_orientation(hid_keyboard->view, ViewOrientationVertical);
     view_set_context(hid_keyboard->view, hid_keyboard);
     view_allocate_model(hid_keyboard->view, ViewModelTypeLocking, sizeof(HidKeyboardModel));
     view_set_draw_callback(hid_keyboard->view, hid_keyboard_draw_callback);

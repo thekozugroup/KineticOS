@@ -339,10 +339,27 @@ static void nfc_protocol_support_scene_read_saved_menu_on_exit(NfcApp* instance)
 // SceneReadSuccess
 // KineticOS portrait Card Found menu. Row 0 names the card type and opens its info (the
 // parsed card view when a supported-card plugin recognised it, so no data is hidden).
+// An Unlock row appears when the held card still has locked data.
+
+static bool nfc_kinetic_card_needs_unlock(NfcDevice* device) {
+    const NfcProtocol protocol = nfc_device_get_protocol(device);
+    switch(protocol) {
+    case NfcProtocolMfClassic:
+        return !mf_classic_is_card_read(nfc_device_get_data(device, NfcProtocolMfClassic));
+    case NfcProtocolMfUltralight:
+        return !mf_ultralight_is_all_data_read(nfc_device_get_data(device, NfcProtocolMfUltralight));
+    case NfcProtocolSlix:
+        return slix_is_privacy_mode(nfc_device_get_data(device, NfcProtocolSlix));
+    default:
+        return false;
+    }
+}
+
 typedef enum {
     NfcKineticFoundActionInfo,
     NfcKineticFoundActionEmulate,
     NfcKineticFoundActionSave,
+    NfcKineticFoundActionUnlock,
     NfcKineticFoundActionMore,
     NfcKineticFoundActionRetry,
     NfcKineticFoundActionCount,
@@ -390,6 +407,9 @@ static void nfc_protocol_support_scene_read_success_kinetic_enter(NfcApp* instan
         nfc_protocol_support_kinetic_found_add(instance, "Emulate", NfcKineticFoundActionEmulate);
     }
     nfc_protocol_support_kinetic_found_add(instance, "Save", NfcKineticFoundActionSave);
+    if(nfc_kinetic_card_needs_unlock(instance->nfc_device)) {
+        nfc_protocol_support_kinetic_found_add(instance, "Unlock", NfcKineticFoundActionUnlock);
+    }
     nfc_protocol_support_kinetic_found_add(instance, "More", NfcKineticFoundActionMore);
     nfc_protocol_support_kinetic_found_add(instance, "Retry", NfcKineticFoundActionRetry);
     furi_string_free(temp_str);
@@ -402,6 +422,15 @@ static void nfc_protocol_support_scene_read_success_kinetic_enter(NfcApp* instan
 
     notification_message_block(instance->notifications, &sequence_set_green_255);
     view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticList);
+
+    if(instance->kinetic_unlock_pending) {
+        // Came here from the hub's Unlock: go on to the methods without stopping,
+        // unless the read already opened the card (stay on Card Found then).
+        instance->kinetic_unlock_pending = false;
+        if(nfc_kinetic_card_needs_unlock(instance->nfc_device)) {
+            scene_manager_next_scene(instance->scene_manager, NfcSceneKineticUnlock);
+        }
+    }
 }
 
 static bool nfc_protocol_support_scene_read_success_kinetic_event(
@@ -428,6 +457,8 @@ static bool nfc_protocol_support_scene_read_success_kinetic_event(
             scene_manager_next_scene(instance->scene_manager, NfcSceneEmulate);
         } else if(action == NfcKineticFoundActionSave) {
             scene_manager_next_scene(instance->scene_manager, NfcSceneSaveName);
+        } else if(action == NfcKineticFoundActionUnlock) {
+            scene_manager_next_scene(instance->scene_manager, NfcSceneKineticUnlock);
         } else if(action == NfcKineticFoundActionMore) {
             scene_manager_next_scene(instance->scene_manager, NfcSceneReadMenu);
         } else if(scene_manager_has_previous_scene(instance->scene_manager, NfcSceneKineticRead)) {

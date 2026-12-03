@@ -66,14 +66,32 @@ const char* furi_hal_region_get_name(void);
 bool furi_hal_region_is_frequency_allowed(uint32_t frequency);
 
 /** Get band data for frequency
- * 
- * 
+ *
  *
  * @param[in]  frequency  The frequency
  *
  * @return     { description_of_the_return_value }
  */
 const FuriHalRegionBand* furi_hal_region_get_band(uint32_t frequency);
+
+/** KineticOS: is the transmit region gate removed?
+ *
+ * When enabled, every frequency is treated as one worldwide band for
+ * transmit permission checks. The operator is responsible for making sure
+ * transmissions comply with local radio regulations.
+ *
+ * @return     true if the gate is open
+ */
+bool furi_hal_region_tx_unlock_enabled(void);
+
+/** KineticOS: enable or disable removal of the transmit region gate
+ *
+ * The setting is stored in the RTC system register: it survives a reboot but
+ * a factory reset returns it to the KineticOS default (enabled).
+ *
+ * @param[in]  enabled  true to open the gate, false for stock regional rules
+ */
+void furi_hal_region_tx_unlock_set(bool enabled);
 
 #ifdef __cplusplus
 }

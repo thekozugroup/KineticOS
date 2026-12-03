@@ -1,5 +1,6 @@
 #include "infrared_move_view.h"
 
+#include <furi.h>
 #include <m-array.h>
 
 #include <gui/canvas.h>
@@ -7,9 +8,10 @@
 
 #include <toolbox/m_cstr_dup.h>
 
-#define LIST_ITEMS    4U
+// KineticOS portrait (64 x 128): title + rule, eight 13 px rows
+#define LIST_ITEMS    8U
 #define LIST_LINE_H   13U
-#define HEADER_H      12U
+#define HEADER_H      19U
 #define MOVE_X_OFFSET 5U
 
 struct InfraredMoveView {
@@ -33,8 +35,10 @@ static void infrared_move_view_draw_callback(Canvas* canvas, void* _model) {
 
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(
-        canvas, canvas_width(canvas) / 2, 0, AlignCenter, AlignTop, "Select a Button to Move");
+    canvas_draw_str_aligned(
+        canvas, 4, 12, AlignLeft, AlignBottom, model->is_moving ? "Moving" : "Move");
+    canvas_draw_line(canvas, 4, 15, canvas_width(canvas) - 5, 15);
+    FuriString* label = furi_string_alloc();
 
     const size_t btn_number = InfraredMoveViewItemArray_size(model->labels);
     const bool show_scrollbar = btn_number > LIST_ITEMS;
@@ -59,14 +63,12 @@ static void infrared_move_view_draw_callback(Canvas* canvas, void* _model) {
             canvas_draw_dot(canvas, box_end_x - 1, y_offset);
             canvas_draw_dot(canvas, box_end_x - 1, y_offset + LIST_LINE_H - 1);
         }
+        furi_string_set(label, *InfraredMoveViewItemArray_cget(model->labels, idx));
+        elements_string_fit_width(canvas, label, box_end_x - x_offset - 5);
         canvas_draw_str_aligned(
-            canvas,
-            x_offset + 3,
-            y_offset + 3,
-            AlignLeft,
-            AlignTop,
-            *InfraredMoveViewItemArray_cget(model->labels, idx));
+            canvas, x_offset + 3, y_offset + 3, AlignLeft, AlignTop, furi_string_get_cstr(label));
     }
+    furi_string_free(label);
 
     if(show_scrollbar) {
         elements_scrollbar_pos(
@@ -80,17 +82,21 @@ static void infrared_move_view_draw_callback(Canvas* canvas, void* _model) {
 }
 
 static void update_list_offset(InfraredMoveViewModel* model) {
-    const size_t btn_number = InfraredMoveViewItemArray_size(model->labels);
-    const int32_t bounds = btn_number > (LIST_ITEMS - 1) ? 2 : btn_number;
+    const int32_t btn_number = InfraredMoveViewItemArray_size(model->labels);
+    const int32_t rows = LIST_ITEMS;
 
-    if((btn_number > (LIST_ITEMS - 1)) && (model->current_idx >= ((int32_t)btn_number - 1))) {
-        model->list_offset = model->current_idx - (LIST_ITEMS - 1);
-    } else if(model->list_offset < model->current_idx - bounds) {
-        model->list_offset =
-            CLAMP(model->current_idx - (int32_t)(LIST_ITEMS - 2), (int32_t)btn_number - bounds, 0);
-    } else if(model->list_offset > model->current_idx - bounds) {
-        model->list_offset = CLAMP(model->current_idx - 1, (int32_t)btn_number - bounds, 0);
+    if(btn_number <= rows) {
+        model->list_offset = 0;
+        return;
     }
+
+    // Keep one row of context above and below the cursor
+    if(model->current_idx - model->list_offset < 1) {
+        model->list_offset = model->current_idx - 1;
+    } else if(model->current_idx - model->list_offset > rows - 2) {
+        model->list_offset = model->current_idx - (rows - 2);
+    }
+    model->list_offset = CLAMP(model->list_offset, btn_number - rows, 0);
 }
 
 static bool infrared_move_view_input_callback(InputEvent* event, void* context) {
@@ -203,6 +209,8 @@ InfraredMoveView* infrared_move_view_alloc(void) {
     InfraredMoveView* move_view = malloc(sizeof(InfraredMoveView));
 
     move_view->view = view_alloc();
+    // KineticOS: portrait list
+    view_set_orientation(move_view->view, ViewOrientationVertical);
     view_allocate_model(move_view->view, ViewModelTypeLocking, sizeof(InfraredMoveViewModel));
     view_set_draw_callback(move_view->view, infrared_move_view_draw_callback);
     view_set_input_callback(move_view->view, infrared_move_view_input_callback);

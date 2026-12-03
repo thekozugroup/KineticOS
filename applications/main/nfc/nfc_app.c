@@ -135,6 +135,8 @@ NfcApp* nfc_app_alloc(void) {
 
     // KineticOS portrait hub and saved cards list
     instance->kinetic_emulate = false;
+    instance->kinetic_unlock_after_read = false;
+    instance->kinetic_unlock_pending = false;
     instance->kinetic_list = kinetic_list_alloc();
     view_dispatcher_add_view(
         instance->view_dispatcher,

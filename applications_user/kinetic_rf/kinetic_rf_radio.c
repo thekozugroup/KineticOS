@@ -352,6 +352,11 @@ static void krf_raw_clear(KineticRf* app) {
     app->raw_count = 0;
 }
 
+void kinetic_rf_raw_release(KineticRf* app) {
+    if(app->tx_running) return;
+    krf_raw_clear(app);
+}
+
 bool kinetic_rf_raw_extract(KineticRf* app, uint32_t start, uint32_t last, uint32_t now) {
     /* Joins the worker thread, so the ring is stable from here on. */
     kinetic_rf_rx_stop(app);

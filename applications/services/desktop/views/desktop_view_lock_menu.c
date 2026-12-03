@@ -13,6 +13,12 @@ typedef enum {
     DesktopLockMenuIndexTotalCount
 } DesktopLockMenuIndex;
 
+// KineticOS: "Dummy Mode" is not offered. The row only appears (as "Default Mode")
+// while a legacy dummy_mode setting is still active, so the user can leave it.
+static uint8_t desktop_lock_menu_visible_count(const DesktopLockMenuViewModel* model) {
+    return model->dummy_mode ? DesktopLockMenuIndexTotalCount : DesktopLockMenuIndexDummy;
+}
+
 void desktop_lock_menu_set_callback(
     DesktopLockMenuView* lock_menu,
     DesktopLockMenuViewCallback callback,
@@ -27,7 +33,10 @@ void desktop_lock_menu_set_dummy_mode_state(DesktopLockMenuView* lock_menu, bool
     with_view_model(
         lock_menu->view,
         DesktopLockMenuViewModel * model,
-        { model->dummy_mode = dummy_mode; },
+        {
+            model->dummy_mode = dummy_mode;
+            if(model->idx >= desktop_lock_menu_visible_count(model)) model->idx = 0;
+        },
         true);
 }
 
@@ -48,12 +57,15 @@ void desktop_lock_menu_set_idx(DesktopLockMenuView* lock_menu, uint8_t idx) {
 void desktop_lock_menu_draw_callback(Canvas* canvas, void* model) {
     DesktopLockMenuViewModel* m = model;
 
+    // KineticOS portrait kit: title + rule, pill rows, no door art
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_icon(canvas, -57, 0 + STATUS_BAR_Y_SHIFT, &I_DoorLeft_70x55);
-    canvas_draw_icon(canvas, 116, 0 + STATUS_BAR_Y_SHIFT, &I_DoorRight_70x55);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Lock");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
     canvas_set_font(canvas, FontSecondary);
 
-    for(size_t i = 0; i < DesktopLockMenuIndexTotalCount; ++i) {
+    const uint8_t count = desktop_lock_menu_visible_count(m);
+    for(size_t i = 0; i < count; ++i) {
         const char* str = NULL;
 
         if(i == DesktopLockMenuIndexLock) {
@@ -65,19 +77,24 @@ void desktop_lock_menu_draw_callback(Canvas* canvas, void* model) {
                 str = "Mute";
             }
         } else if(i == DesktopLockMenuIndexDummy) { //-V547
-            if(m->dummy_mode) {
-                str = "Default Mode";
-            } else {
-                str = "Dummy Mode";
-            }
+            str = "Default Mode";
         }
 
+        const int32_t y = 22 + (int32_t)i * 16;
+        if(m->idx == i) {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_rbox(canvas, 3, y, 58, 15, 4);
+            canvas_set_color(canvas, ColorWhite);
+        } else {
+            canvas_set_color(canvas, ColorBlack);
+        }
         if(str) //-V547
-            canvas_draw_str_aligned(
-                canvas, 64, 9 + (i * 17) + STATUS_BAR_Y_SHIFT, AlignCenter, AlignCenter, str);
-
-        if(m->idx == i) elements_frame(canvas, 15, 1 + (i * 17) + STATUS_BAR_Y_SHIFT, 98, 15);
+            canvas_draw_str_aligned(canvas, 8, y + 7, AlignLeft, AlignCenter, str);
     }
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
+    canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
 }
 
 View* desktop_lock_menu_get_view(DesktopLockMenuView* lock_menu) {
@@ -100,20 +117,21 @@ bool desktop_lock_menu_input_callback(InputEvent* event, void* context) {
         lock_menu->view,
         DesktopLockMenuViewModel * model,
         {
+            const uint8_t count = desktop_lock_menu_visible_count(model);
             if((event->type == InputTypeShort) || (event->type == InputTypeRepeat)) {
                 if(event->key == InputKeyUp) {
                     if(model->idx == 0) {
-                        model->idx = DesktopLockMenuIndexTotalCount - 1;
+                        model->idx = count - 1;
                     } else {
-                        model->idx = CLAMP(model->idx - 1, DesktopLockMenuIndexTotalCount - 1, 0);
+                        model->idx = CLAMP(model->idx - 1, count - 1, 0);
                     }
                     update = true;
                     consumed = true;
                 } else if(event->key == InputKeyDown) {
-                    if(model->idx == DesktopLockMenuIndexTotalCount - 1) {
+                    if(model->idx >= count - 1) {
                         model->idx = 0;
                     } else {
-                        model->idx = CLAMP(model->idx + 1, DesktopLockMenuIndexTotalCount - 1, 0);
+                        model->idx = CLAMP(model->idx + 1, count - 1, 0);
                     }
                     update = true;
                     consumed = true;
@@ -137,9 +155,8 @@ bool desktop_lock_menu_input_callback(InputEvent* event, void* context) {
                 lock_menu->callback(DesktopLockMenuEventStealthModeOff, lock_menu->context);
             }
         } else if(idx == DesktopLockMenuIndexDummy) {
-            if((dummy_mode == false) && (event->type == InputTypeShort)) {
-                lock_menu->callback(DesktopLockMenuEventDummyModeOn, lock_menu->context);
-            } else if((dummy_mode == true) && (event->type == InputTypeShort)) {
+            // Exit-only: entering Dummy Mode is no longer offered
+            if((dummy_mode == true) && (event->type == InputTypeShort)) {
                 lock_menu->callback(DesktopLockMenuEventDummyModeOff, lock_menu->context);
             }
         }
@@ -154,6 +171,7 @@ DesktopLockMenuView* desktop_lock_menu_alloc(void) {
     lock_menu->view = view_alloc();
     view_allocate_model(lock_menu->view, ViewModelTypeLocking, sizeof(DesktopLockMenuViewModel));
     view_set_context(lock_menu->view, lock_menu);
+    view_set_orientation(lock_menu->view, ViewOrientationVertical);
     view_set_draw_callback(lock_menu->view, (ViewDrawCallback)desktop_lock_menu_draw_callback);
     view_set_input_callback(lock_menu->view, desktop_lock_menu_input_callback);
 

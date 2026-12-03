@@ -56,13 +56,16 @@ static void desktop_view_pin_timeout_draw(Canvas* canvas, void* _model) {
 
     DesktopViewPinTimeoutModel* model = _model;
 
+    // KineticOS portrait: centered message on the 64x128 canvas
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str(canvas, 36, 31, "Wrong PIN!");
+    canvas_draw_str_aligned(canvas, 32, 52, AlignCenter, AlignCenter, "Wrong PIN");
 
     canvas_set_font(canvas, FontSecondary);
     char str[30] = {0};
-    snprintf(str, sizeof(str), "Timeout: %lus", model->time_left);
-    canvas_draw_str_aligned(canvas, 64, 38, AlignCenter, AlignCenter, str);
+    snprintf(str, sizeof(str), "Wait %lus", (long)model->time_left);
+    canvas_draw_str_aligned(canvas, 32, 68, AlignCenter, AlignCenter, str);
 }
 
 void desktop_view_pin_timeout_free(DesktopViewPinTimeout* instance) {
@@ -81,6 +84,7 @@ DesktopViewPinTimeout* desktop_view_pin_timeout_alloc(void) {
     view_allocate_model(instance->view, ViewModelTypeLockFree, sizeof(DesktopViewPinTimeoutModel));
 
     view_set_context(instance->view, instance);
+    view_set_orientation(instance->view, ViewOrientationVertical);
     view_set_draw_callback(instance->view, desktop_view_pin_timeout_draw);
     view_set_input_callback(instance->view, desktop_view_pin_timeout_input);
 

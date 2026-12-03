@@ -1,5 +1,6 @@
 #include <furi_hal_region.h>
 #include <furi_hal_version.h>
+#include <furi_hal_rtc.h>
 #include <furi.h>
 
 const FuriHalRegion furi_hal_region_zero = {
@@ -81,6 +82,58 @@ static const FuriHalRegion* const furi_hal_static_regions[] = {
 static FuriHalRegion* furi_hal_dynamic_region;
 static FuriMutex* furi_hal_dynamic_region_mutex;
 
+/* KineticOS: opt-in removal of the transmit region gate. The setting lives in
+ * the two unused bits of the RTC system register (SystemReg.log_reserved) so it
+ * survives reboot but not a factory reset (furi_hal_rtc_reset_registers clears
+ * them back to the KineticOS default). No stock code reads or writes those two
+ * bits; every other setter edits this register through the SystemReg struct,
+ * which leaves them untouched. The operator is responsible for local radio
+ * regulations when it is unlocked. */
+#define FURI_HAL_REGION_UNSET_FIRMWARE_BIT (1 << 5)
+#define FURI_HAL_REGION_KINETICOS_TX_BIT   (1 << 4)
+#define FURI_HAL_REGION_UNSET_MASK \
+    (FURI_HAL_REGION_UNSET_FIRMWARE_BIT | FURI_HAL_REGION_KINETICOS_TX_BIT)
+
+/* One wide band covers every frequency callers ask about (24 MHz .. CC1101 max).
+ * Band fields are uint32_t, so this is the ceiling the radio chip itself supports.
+ * Power and duty-cycle limits still come from the chip's own TX path rules. */
+static const FuriHalRegion furi_hal_region_worldwide = {
+    .country_code = "WW",
+    .bands_count = 1,
+    .bands = {
+        {
+            .start = 24000000,
+            .end = 3480000000,
+            .power_limit = 12,
+            .duty_cycle = 50,
+        },
+    }};
+
+static bool furi_hal_region_tx_unlocked(void) {
+    const uint32_t system = furi_hal_rtc_get_register(FuriHalRtcRegisterSystem);
+    if((system & FURI_HAL_REGION_UNSET_FIRMWARE_BIT) == 0) {
+        /* Fresh hardware or factory reset: default to unlocked on KineticOS
+         * and stamp the marker so a later manual opt-out sticks. */
+        furi_hal_rtc_set_register(
+            FuriHalRtcRegisterSystem, system | FURI_HAL_REGION_UNSET_FIRMWARE_BIT);
+        return true;
+    }
+    return (system & FURI_HAL_REGION_KINETICOS_TX_BIT) != 0;
+}
+
+bool furi_hal_region_tx_unlock_enabled(void) {
+    return furi_hal_region_tx_unlocked();
+}
+
+void furi_hal_region_tx_unlock_set(bool enabled) {
+    const uint32_t system = furi_hal_rtc_get_register(FuriHalRtcRegisterSystem);
+    uint32_t next = (system & ~FURI_HAL_REGION_UNSET_MASK) | FURI_HAL_REGION_UNSET_FIRMWARE_BIT;
+    if(enabled) {
+        next |= FURI_HAL_REGION_KINETICOS_TX_BIT;
+    }
+    furi_hal_rtc_set_register(FuriHalRtcRegisterSystem, next);
+}
+
 void furi_hal_region_init(void) {
     furi_assert(furi_hal_dynamic_region_mutex == NULL);
     furi_hal_dynamic_region_mutex = furi_mutex_alloc(FuriMutexTypeNormal);
@@ -89,6 +142,11 @@ void furi_hal_region_init(void) {
 const FuriHalRegion* furi_hal_region_get(void) {
     const FuriHalVersionRegion region = furi_hal_version_get_hw_region();
     const FuriHalRegion* ret;
+
+    if(furi_hal_region_tx_unlocked()) {
+        /* KineticOS: the TX gate is open, every frequency is one wide band. */
+        return &furi_hal_region_worldwide;
+    }
 
     furi_check(furi_mutex_acquire(furi_hal_dynamic_region_mutex, FuriWaitForever) == FuriStatusOk);
 

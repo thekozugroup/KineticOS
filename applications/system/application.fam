@@ -5,6 +5,5 @@ App(
     provides=[
         "updater_app",
         "js_app",
-        # "archive",
     ],
 )

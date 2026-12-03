@@ -6,6 +6,7 @@
 #include "../hid.h"
 
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidMedia"
 
@@ -36,82 +37,77 @@ static void hid_media_draw_arrow(Canvas* canvas, uint8_t x, uint8_t y, CanvasDir
     }
 }
 
+// Portrait D-pad: the stock pad shifted into the 64 px column
+#define MEDIA_X(x) ((x) - 68)
+#define MEDIA_Y(y) ((y) + 13)
+
 static void hid_media_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidMediaModel* model = context;
 
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
-    } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-    }
-#endif
-
-    canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "Media");
-    canvas_set_font(canvas, FontSecondary);
+    hid_kinetic_header(canvas, "Media", model->connected);
 
     // Keypad circles
-    canvas_draw_icon(canvas, 75, 9, &I_Dpad_49x46);
+    canvas_draw_icon(canvas, MEDIA_X(75), MEDIA_Y(9), &I_Dpad_49x46);
 
     // Up
     if(model->up_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 93, 10, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MEDIA_X(93), MEDIA_Y(10), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 96, 13, &I_Volup_8x6);
+    canvas_draw_icon(canvas, MEDIA_X(96), MEDIA_Y(13), &I_Volup_8x6);
     canvas_set_color(canvas, ColorBlack);
 
     // Down
     if(model->down_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 93, 41, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MEDIA_X(93), MEDIA_Y(41), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    canvas_draw_icon(canvas, 96, 44, &I_Voldwn_6x6);
+    canvas_draw_icon(canvas, MEDIA_X(96), MEDIA_Y(44), &I_Voldwn_6x6);
     canvas_set_color(canvas, ColorBlack);
 
     // Left
     if(model->left_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 77, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MEDIA_X(77), MEDIA_Y(25), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    hid_media_draw_arrow(canvas, 82, 31, CanvasDirectionRightToLeft);
-    hid_media_draw_arrow(canvas, 86, 31, CanvasDirectionRightToLeft);
+    hid_media_draw_arrow(canvas, MEDIA_X(82), MEDIA_Y(31), CanvasDirectionRightToLeft);
+    hid_media_draw_arrow(canvas, MEDIA_X(86), MEDIA_Y(31), CanvasDirectionRightToLeft);
     canvas_set_color(canvas, ColorBlack);
 
     // Right
     if(model->right_pressed) {
         canvas_set_bitmap_mode(canvas, true);
-        canvas_draw_icon(canvas, 109, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MEDIA_X(109), MEDIA_Y(25), &I_Pressed_Button_13x13);
         canvas_set_bitmap_mode(canvas, false);
         canvas_set_color(canvas, ColorWhite);
     }
-    hid_media_draw_arrow(canvas, 112, 31, CanvasDirectionLeftToRight);
-    hid_media_draw_arrow(canvas, 116, 31, CanvasDirectionLeftToRight);
+    hid_media_draw_arrow(canvas, MEDIA_X(112), MEDIA_Y(31), CanvasDirectionLeftToRight);
+    hid_media_draw_arrow(canvas, MEDIA_X(116), MEDIA_Y(31), CanvasDirectionLeftToRight);
     canvas_set_color(canvas, ColorBlack);
 
     // Ok
     if(model->ok_pressed) {
-        canvas_draw_icon(canvas, 93, 25, &I_Pressed_Button_13x13);
+        canvas_draw_icon(canvas, MEDIA_X(93), MEDIA_Y(25), &I_Pressed_Button_13x13);
         canvas_set_color(canvas, ColorWhite);
     }
-    hid_media_draw_arrow(canvas, 96, 31, CanvasDirectionLeftToRight);
-    canvas_draw_line(canvas, 100, 29, 100, 33);
-    canvas_draw_line(canvas, 102, 29, 102, 33);
+    hid_media_draw_arrow(canvas, MEDIA_X(96), MEDIA_Y(31), CanvasDirectionLeftToRight);
+    canvas_draw_line(canvas, MEDIA_X(100), MEDIA_Y(29), MEDIA_X(100), MEDIA_Y(33));
+    canvas_draw_line(canvas, MEDIA_X(102), MEDIA_Y(29), MEDIA_X(102), MEDIA_Y(33));
     canvas_set_color(canvas, ColorBlack);
 
-    // Exit
-    canvas_draw_icon(canvas, 0, 54, &I_Pin_back_arrow_10x8);
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text_aligned(canvas, 13, 62, AlignLeft, AlignBottom, "Hold to exit");
+    // What each key does
+    hid_kinetic_legend(canvas, 76, "Up/Dn", "Volume");
+    hid_kinetic_legend(canvas, 88, "L/R", "Track");
+    hid_kinetic_legend(canvas, 100, "OK", "Play");
+
+    hid_kinetic_footer(canvas, "Hold");
 }
 
 static void hid_media_process_press(HidMedia* hid_media, InputEvent* event) {
@@ -190,6 +186,7 @@ HidMedia* hid_media_alloc(Hid* hid) {
     HidMedia* hid_media = malloc(sizeof(HidMedia));
     hid_media->view = view_alloc();
     hid_media->hid = hid;
+    view_set_orientation(hid_media->view, ViewOrientationVertical);
     view_set_context(hid_media->view, hid_media);
     view_allocate_model(hid_media->view, ViewModelTypeLocking, sizeof(HidMediaModel));
     view_set_draw_callback(hid_media->view, hid_media_draw_callback);

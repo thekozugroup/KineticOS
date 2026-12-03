@@ -17,51 +17,73 @@ typedef struct {
     FuriString* uid_str;
 } DetectReaderViewModel;
 
+// KineticOS portrait layout (64 x 128, Kinetic UI Kit): title + rule,
+// instruction, tag icon, state + nonce count, Done pill in the footer.
 static void detect_reader_draw_callback(Canvas* canvas, void* model) {
     DetectReaderViewModel* m = model;
     char text[32] = {};
 
-    // Draw header and icon
-    canvas_draw_icon(canvas, 0, 16, &I_Modern_reader_18x34);
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+
+    // Header
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "MFKey32");
+    canvas_draw_line(canvas, 4, 15, 59, 15);
+
+    // Instruction
+    const char* hint = NULL;
     if(m->state == DetectReaderStateStart) {
-        snprintf(text, sizeof(text), "Touch the reader");
-        canvas_draw_icon(canvas, 21, 13, &I_Move_flipper_26x39);
-        if(furi_string_size(m->uid_str)) {
-            elements_multiline_text_aligned(
-                canvas, 64, 64, AlignCenter, AlignBottom, furi_string_get_cstr(m->uid_str));
-        }
+        hint = "Touch the\nreader";
     } else if(m->state == DetectReaderStateReaderDetected) {
-        snprintf(text, sizeof(text), "Move the Flipper away");
-        canvas_draw_icon(canvas, 24, 25, &I_Release_arrow_18x15);
+        hint = "Move away\nfrom reader";
     } else if(m->state == DetectReaderStateReaderLost) {
-        snprintf(text, sizeof(text), "Touch the reader again");
-        canvas_draw_icon(canvas, 21, 13, &I_Move_flipper_26x39);
-    }
-
-    canvas_draw_str_aligned(canvas, 64, 0, AlignCenter, AlignTop, text);
-
-    // Draw collected nonces
-    if(m->state == DetectReaderStateStart) {
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 51, 22, AlignLeft, AlignTop, "Emulating...");
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, 51, 35, AlignLeft, AlignTop, "MIFARE MFkey32");
+        hint = "Touch the\nreader again";
     } else {
-        if(m->state == DetectReaderStateDone) {
-            canvas_set_font(canvas, FontPrimary);
-            canvas_draw_str_aligned(canvas, 51, 22, AlignLeft, AlignTop, "Completed!");
-            canvas_draw_icon(canvas, 24, 23, &I_check_big_20x17);
-        } else {
-            canvas_set_font(canvas, FontPrimary);
-            canvas_draw_str_aligned(canvas, 51, 22, AlignLeft, AlignTop, "Collecting...");
-        }
-        canvas_set_font(canvas, FontSecondary);
-        snprintf(text, sizeof(text), "Nonce pairs: %d/%d", m->nonces, m->nonces_max);
-        canvas_draw_str_aligned(canvas, 51, 35, AlignLeft, AlignTop, text);
+        hint = "All nonces\ncollected";
     }
-    // Draw button
+    canvas_set_font(canvas, FontSecondary);
+    elements_multiline_text_aligned(canvas, 32, 20, AlignCenter, AlignTop, hint);
+
+    // Icon
+    if(m->state == DetectReaderStateDone) {
+        canvas_draw_icon(canvas, 22, 45, &I_check_big_20x17);
+    } else {
+        canvas_draw_icon(canvas, 20, 42, &I_KineticTagCard_24x24);
+    }
+
+    // State and nonce count
+    canvas_set_font(canvas, FontPrimary);
+    const char* state = "Collecting";
+    if(m->state == DetectReaderStateStart) {
+        state = "Emulating";
+    } else if(m->state == DetectReaderStateDone) {
+        state = "Completed";
+    }
+    canvas_draw_str_aligned(canvas, 32, 70, AlignCenter, AlignTop, state);
+
+    canvas_set_font(canvas, FontSecondary);
+    if(m->state == DetectReaderStateStart) {
+        canvas_draw_str_aligned(canvas, 32, 82, AlignCenter, AlignTop, "MIFARE");
+    } else {
+        snprintf(text, sizeof(text), "Nonces %d/%d", m->nonces, m->nonces_max);
+        canvas_draw_str_aligned(canvas, 32, 82, AlignCenter, AlignTop, text);
+    }
+
+    if(m->state == DetectReaderStateStart && furi_string_size(m->uid_str)) {
+        FuriString* uid = furi_string_alloc_set(m->uid_str);
+        elements_string_fit_width(canvas, uid, 56);
+        canvas_draw_str_aligned(canvas, 32, 94, AlignCenter, AlignTop, furi_string_get_cstr(uid));
+        furi_string_free(uid);
+    }
+
+    // Footer: Done pill
     if(m->nonces > 0) {
-        elements_button_center(canvas, "Done");
+        canvas_draw_rbox(canvas, 2, 115, 60, 12, 4);
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_icon(canvas, 19, 118, &I_ButtonCenter_7x7);
+        canvas_draw_str_aligned(canvas, 29, 121, AlignLeft, AlignCenter, "Done");
+        canvas_set_color(canvas, ColorBlack);
     }
 }
 
@@ -89,6 +111,8 @@ static bool detect_reader_input_callback(InputEvent* event, void* context) {
 DetectReader* detect_reader_alloc(void) {
     DetectReader* detect_reader = malloc(sizeof(DetectReader));
     detect_reader->view = view_alloc();
+    // KineticOS: portrait screen
+    view_set_orientation(detect_reader->view, ViewOrientationVertical);
     view_allocate_model(detect_reader->view, ViewModelTypeLocking, sizeof(DetectReaderViewModel));
     view_set_draw_callback(detect_reader->view, detect_reader_draw_callback);
     view_set_input_callback(detect_reader->view, detect_reader_input_callback);

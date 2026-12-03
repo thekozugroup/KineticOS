@@ -3,6 +3,7 @@
 #include "../hid.h"
 
 #include "hid_icons.h"
+#include "hid_kinetic.h"
 
 #define TAG "HidMouseJiggler"
 
@@ -22,39 +23,32 @@ static void hid_mouse_jiggler_draw_callback(Canvas* canvas, void* context) {
     furi_assert(context);
     HidMouseJigglerModel* model = context;
 
-    // Header
-#ifdef HID_TRANSPORT_BLE
-    if(model->connected) {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_connected_15x15);
-    } else {
-        canvas_draw_icon(canvas, 0, 0, &I_Ble_disconnected_15x15);
-    }
-#endif
+    hid_kinetic_header(canvas, "Jiggler", model->connected);
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 32, 26, AlignCenter, AlignTop, "Keeps your");
+    canvas_draw_str_aligned(canvas, 32, 36, AlignCenter, AlignTop, "computer");
+    canvas_draw_str_aligned(canvas, 32, 46, AlignCenter, AlignTop, "awake");
 
     canvas_set_font(canvas, FontPrimary);
-    elements_multiline_text_aligned(canvas, 17, 3, AlignLeft, AlignTop, "Mouse Jiggler");
-    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(
+        canvas, 32, 64, AlignCenter, AlignTop, model->running ? "Running" : "Paused");
 
-    // Ok
-    canvas_draw_icon(canvas, 32, 25, &I_Space_65x18);
-
+    // Ok: start or stop, filled while running
+    const char* action = model->running ? "Stop" : "Start";
+    canvas_set_color(canvas, ColorBlack);
     if(model->running) {
-        elements_slightly_rounded_box(canvas, 35, 27, 60, 13);
+        canvas_draw_rbox(canvas, 2, 86, 60, 15, 4);
         canvas_set_color(canvas, ColorWhite);
-    }
-
-    canvas_draw_icon(canvas, 43, 29, &I_Ok_btn_9x9);
-
-    if(model->running) {
-        elements_multiline_text_aligned(canvas, 60, 37, AlignLeft, AlignBottom, "Stop");
     } else {
-        elements_multiline_text_aligned(canvas, 60, 37, AlignLeft, AlignBottom, "Start");
+        canvas_draw_rframe(canvas, 2, 86, 60, 15, 4);
     }
+    canvas_draw_icon(canvas, 17, 89, &I_Ok_btn_9x9);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 30, 94, AlignLeft, AlignCenter, action);
     canvas_set_color(canvas, ColorBlack);
 
-    // Back
-    canvas_draw_icon(canvas, 0, 54, &I_Pin_back_arrow_10x8);
-    elements_multiline_text_aligned(canvas, 13, 62, AlignLeft, AlignBottom, "Exit");
+    hid_kinetic_footer(canvas, NULL);
 }
 
 static void hid_mouse_jiggler_timer_callback(void* context) {
@@ -122,6 +116,7 @@ HidMouseJiggler* hid_mouse_jiggler_alloc(Hid* hid) {
     HidMouseJiggler* hid_mouse_jiggler = malloc(sizeof(HidMouseJiggler));
 
     hid_mouse_jiggler->view = view_alloc();
+    view_set_orientation(hid_mouse_jiggler->view, ViewOrientationVertical);
     view_set_context(hid_mouse_jiggler->view, hid_mouse_jiggler);
     view_allocate_model(
         hid_mouse_jiggler->view, ViewModelTypeLocking, sizeof(HidMouseJigglerModel));

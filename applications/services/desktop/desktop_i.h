@@ -9,11 +9,9 @@
 #include "views/desktop_view_locked.h"
 #include "views/desktop_view_main.h"
 #include "views/desktop_view_lock_menu.h"
-#include "views/desktop_view_debug.h"
 #include "views/desktop_view_slideshow.h"
 
 #include <gui/gui.h>
-#include <gui/view_stack.h>
 #include <gui/view_dispatcher.h>
 #include <gui/modules/popup.h>
 #include <gui/scene_manager.h>
@@ -24,10 +22,8 @@
 #define STATUS_BAR_Y_SHIFT 13
 
 typedef enum {
-    DesktopViewIdMain,
     DesktopViewIdLockMenu,
     DesktopViewIdLocked,
-    DesktopViewIdDebug,
     DesktopViewIdPopup,
     DesktopViewIdPinInput,
     DesktopViewIdPinTimeout,
@@ -51,14 +47,11 @@ struct Desktop {
 
     Popup* popup;
     DesktopLockMenuView* lock_menu;
-    DesktopDebugView* debug_view;
     DesktopViewLocked* locked_view;
     DesktopMainView* main_view;
     DesktopViewPinTimeout* pin_timeout_view;
     DesktopSlideshowView* slideshow_view;
     DesktopViewPinInput* pin_input_view;
-
-    ViewStack* main_view_stack;
 
     ViewPort* lock_icon_viewport;
     ViewPort* dummy_mode_icon_viewport;
@@ -85,6 +78,8 @@ struct Desktop {
     bool in_transition;
     bool app_running;
     bool locked;
+
+    size_t mem_log_start_free; // Free heap when the last app started, for the exit delta
 };
 
 void desktop_lock(Desktop* desktop);

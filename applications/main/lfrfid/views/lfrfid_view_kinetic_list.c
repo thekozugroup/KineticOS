@@ -30,6 +30,7 @@ typedef struct {
     FuriString* header;
     FuriString* empty_title;
     FuriString* empty_hint;
+    FuriString* scratch; // Draw-time buffer, allocated once so drawing never mallocs
     FuriString* items[LFRFID_KINETIC_LIST_MAX_ITEMS];
     size_t count;
     size_t selected;
@@ -53,7 +54,7 @@ static void lfrfid_kinetic_list_update_offset(LfRfidKineticListModel* model) {
 
 static void lfrfid_kinetic_list_draw_callback(Canvas* canvas, void* _model) {
     LfRfidKineticListModel* model = _model;
-    FuriString* tmp = furi_string_alloc();
+    FuriString* tmp = model->scratch;
 
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
@@ -125,8 +126,6 @@ static void lfrfid_kinetic_list_draw_callback(Canvas* canvas, void* _model) {
     }
 
     canvas_draw_icon(canvas, KLIST_FOOTER_BACK, KLIST_FOOTER_Y, &I_KineticActionBack_12x12);
-
-    furi_string_free(tmp);
 }
 
 static bool lfrfid_kinetic_list_input_callback(InputEvent* event, void* context) {
@@ -191,6 +190,7 @@ LfRfidKineticList* lfrfid_kinetic_list_alloc(void) {
             model->header = furi_string_alloc();
             model->empty_title = furi_string_alloc();
             model->empty_hint = furi_string_alloc();
+            model->scratch = furi_string_alloc();
             for(size_t i = 0; i < LFRFID_KINETIC_LIST_MAX_ITEMS; i++) {
                 model->items[i] = NULL;
             }
@@ -227,6 +227,7 @@ void lfrfid_kinetic_list_free(LfRfidKineticList* list) {
             furi_string_free(model->header);
             furi_string_free(model->empty_title);
             furi_string_free(model->empty_hint);
+            furi_string_free(model->scratch);
         },
         false);
     view_free(list->view);

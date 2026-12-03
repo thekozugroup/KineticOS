@@ -3,7 +3,7 @@ import posixpath
 
 # For more details on these options, run 'fbt -h'
 
-FIRMWARE_ORIGIN = "Official"
+FIRMWARE_ORIGIN = "KineticOS"
 
 # Default hardware target
 TARGET_HW = 7
@@ -16,7 +16,7 @@ DEBUG = 1
 
 # Suffix to add to files when building distribution
 # If OS environment has DIST_SUFFIX set, it will be used instead
-DIST_SUFFIX = "local"
+DIST_SUFFIX = "kineticos-0.1.0"
 
 # Coprocessor firmware
 COPRO_OB_DATA = "scripts/ob.data"
@@ -77,7 +77,6 @@ FIRMWARE_APPS = {
         "unit_tests",
         "js_app",
         "infrared",
-        "archive",
     ],
 }
 
