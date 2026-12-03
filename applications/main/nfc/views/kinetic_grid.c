@@ -51,7 +51,8 @@ KineticGridStore* kinetic_grid_store_alloc(const char* folder, size_t capacity) 
     store->folder = furi_string_alloc_set(folder);
     store->capacity = capacity;
     store->count = 0;
-    store->names = calloc(capacity, KINETIC_GRID_STORE_NAME_BYTES);
+    // calloc(0) becomes pvPortMalloc(0), which asserts. An empty folder is valid.
+    store->names = capacity ? calloc(capacity, KINETIC_GRID_STORE_NAME_BYTES) : NULL;
     return store;
 }
 

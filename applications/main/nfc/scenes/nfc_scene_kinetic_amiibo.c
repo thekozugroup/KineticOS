@@ -140,7 +140,9 @@ bool nfc_scene_kinetic_amiibo_on_event(void* context, SceneManagerEvent event) {
         nfc_scene_kinetic_amiibo_open(nfc, event.event);
         consumed = true;
     } else if(event.type == SceneManagerEventTypeBack) {
-        // Leave the grid behind when Back leaves this scene.
+        // Drop the view's pointer before freeing, so a redraw in between cannot
+        // read the store after it is gone.
+        kinetic_grid_set_store(nfc->kinetic_grid, NULL);
         kinetic_grid_store_free(nfc->kinetic_grid_store);
         nfc->kinetic_grid_store = NULL;
     }

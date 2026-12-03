@@ -913,6 +913,7 @@ static bool nfc_protocol_support_scene_emulate_kinetic_switch(
 
     if(count <= 1) {
         for(size_t i = 0; i < count; i++) furi_string_free(names[i]);
+        furi_string_free(dir_path);
         return false;
     }
 
@@ -927,6 +928,7 @@ static bool nfc_protocol_support_scene_emulate_kinetic_switch(
     }
     if(cur < 0) {
         for(size_t i = 0; i < count; i++) furi_string_free(names[i]);
+        furi_string_free(dir_path);
         return false;
     }
     const size_t next = forward ? (size_t)((cur + 1) % (long)count) :
@@ -995,6 +997,7 @@ static bool nfc_protocol_support_scene_emulate_kinetic_load(NfcApp* instance, Fu
             instance->kinetic_status, now_amiibo ? "< > Amiibo" : "< > Card");
     }
     view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticStatus);
+    furi_string_free(path);
     return true;
 }
 
