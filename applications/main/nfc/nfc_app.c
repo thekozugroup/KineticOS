@@ -143,6 +143,13 @@ NfcApp* nfc_app_alloc(void) {
         NfcViewKineticList,
         kinetic_list_get_view(instance->kinetic_list));
 
+    // KineticOS Amiibo card grid
+    instance->kinetic_grid = kinetic_grid_alloc();
+    view_dispatcher_add_view(
+        instance->view_dispatcher,
+        NfcViewKineticGrid,
+        kinetic_grid_get_view(instance->kinetic_grid));
+
     instance->iso14443_3a_edit_data = iso14443_3a_alloc();
     instance->file_path = furi_string_alloc_set(NFC_APP_FOLDER);
     instance->file_name = furi_string_alloc();
@@ -216,6 +223,10 @@ void nfc_app_free(NfcApp* instance) {
     kinetic_status_free(instance->kinetic_status);
     view_dispatcher_remove_view(instance->view_dispatcher, NfcViewKineticList);
     kinetic_list_free(instance->kinetic_list);
+    view_dispatcher_remove_view(instance->view_dispatcher, NfcViewKineticGrid);
+    kinetic_grid_free(instance->kinetic_grid);
+    kinetic_grid_store_free(instance->kinetic_grid_store);
+    instance->kinetic_grid_store = NULL;
 
     // View Dispatcher
     view_dispatcher_free(instance->view_dispatcher);

@@ -302,6 +302,10 @@ static void desktop_apply_settings(Desktop* desktop) {
     view_port_enabled_set(desktop->dummy_mode_icon_viewport, desktop->settings.dummy_mode);
     desktop_main_set_dummy_mode_state(desktop->main_view, desktop->settings.dummy_mode);
     desktop_main_set_lock_screen_state(desktop->main_view, desktop->settings.lock_screen_enabled);
+    desktop_main_set_lock_look(
+        desktop->main_view, desktop->settings.lock_style, desktop->settings.lock_message);
+    desktop_view_locked_set_look(
+        desktop->locked_view, desktop->settings.lock_style, desktop->settings.lock_message);
     desktop_settings_sanitize_home(&desktop->settings);
     desktop_main_set_home_config(
         desktop->main_view, desktop->settings.home_order, desktop->settings.home_visible_mask);

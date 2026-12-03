@@ -152,10 +152,25 @@ typedef enum {
     InfraredViewLoading,
     InfraredViewQuickRemote,
     InfraredViewKineticRemotes,
+    InfraredViewKineticDb,
 } InfraredView;
 
 void infrared_quick_remote_run(InfraredApp* infrared);
+void infrared_quick_remote_grid_run(InfraredApp* infrared);
 void infrared_kinetic_remotes_run(InfraredApp* infrared);
+
+// SD card IR library browser (/ext/infrared/database). Menu picks Universal vs
+// From SD Card; browse lists folders and remotes and plays the chosen remote.
+int infrared_kinetic_db_menu_run(
+    InfraredApp* infrared,
+    ViewDispatcher* dispatcher,
+    const char* category_label,
+    bool has_universal);
+bool infrared_kinetic_db_browse_run(
+    InfraredApp* infrared,
+    ViewDispatcher* dispatcher,
+    const char* title,
+    const char* folder);
 
 /**
  * @brief Enumeration of all notification message types.

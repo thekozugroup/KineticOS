@@ -462,6 +462,48 @@ static bool infrared_quick_remote_load(InfraredApp* infrared) {
     return false;
 }
 
+// Shows the button grid for the already-loaded remote until Back. Shared by the
+// Saved list and the SD card database browser. The caller owns dispatcher attach.
+void infrared_quick_remote_grid_run(InfraredApp* infrared) {
+    ViewDispatcher* dispatcher = infrared->view_dispatcher;
+
+    View* view = view_alloc();
+    InfraredQuickRemote quick_remote = {.infrared = infrared, .view = view};
+    view_set_context(view, &quick_remote);
+    view_set_orientation(view, ViewOrientationVertical);
+    view_set_draw_callback(view, infrared_quick_remote_draw);
+    view_set_input_callback(view, infrared_quick_remote_input);
+    view_set_previous_callback(view, infrared_quick_remote_back);
+    view_allocate_model(view, ViewModelTypeLocking, sizeof(InfraredQuickRemoteModel));
+    FuriEventLoopTimer* scroll_timer = furi_event_loop_timer_alloc(
+        view_dispatcher_get_event_loop(dispatcher),
+        infrared_quick_remote_scroll,
+        FuriEventLoopTimerTypePeriodic,
+        view);
+
+    with_view_model(
+        view,
+        InfraredQuickRemoteModel * model,
+        {
+            model->remote = infrared->remote;
+            model->selected = 0;
+            model->first_row = 0;
+            model->title_scroll = 0;
+            model->command_scroll = 0;
+            model->result = InfraredQuickRemoteResultNone;
+        },
+        false);
+    view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
+    view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
+    furi_event_loop_timer_start(scroll_timer, furi_ms_to_ticks(INFRARED_QUICK_SCROLL_MS));
+    view_dispatcher_run(dispatcher);
+    furi_event_loop_timer_stop(scroll_timer);
+    view_dispatcher_remove_view(dispatcher, InfraredViewQuickRemote);
+
+    furi_event_loop_timer_free(scroll_timer);
+    view_free(view);
+}
+
 void infrared_quick_remote_run(InfraredApp* infrared) {
     ViewDispatcher* dispatcher = infrared->view_dispatcher;
     view_dispatcher_attach_to_gui(dispatcher, infrared->gui, ViewDispatcherTypeFullscreen);
@@ -492,48 +534,16 @@ void infrared_quick_remote_run(InfraredApp* infrared) {
         },
         false);
 
-    View* view = view_alloc();
-    InfraredQuickRemote quick_remote = {.infrared = infrared, .view = view};
-    view_set_context(view, &quick_remote);
-    view_set_orientation(view, ViewOrientationVertical);
-    view_set_draw_callback(view, infrared_quick_remote_draw);
-    view_set_input_callback(view, infrared_quick_remote_input);
-    view_set_previous_callback(view, infrared_quick_remote_back);
-    view_allocate_model(view, ViewModelTypeLocking, sizeof(InfraredQuickRemoteModel));
-    FuriEventLoopTimer* scroll_timer = furi_event_loop_timer_alloc(
-        view_dispatcher_get_event_loop(dispatcher),
-        infrared_quick_remote_scroll,
-        FuriEventLoopTimerTypePeriodic,
-        view);
-
     // Back from the button grid returns to the Saved list; Back from the list leaves.
     while(infrared_saved_remotes_pick(&list)) {
         if(!infrared_quick_remote_load(infrared)) continue;
-        with_view_model(
-            view,
-            InfraredQuickRemoteModel * model,
-            {
-                model->remote = infrared->remote;
-                model->selected = 0;
-                model->first_row = 0;
-                model->title_scroll = 0;
-                model->command_scroll = 0;
-                model->result = InfraredQuickRemoteResultNone;
-            },
-            false);
-        view_dispatcher_add_view(dispatcher, InfraredViewQuickRemote, view);
-        view_dispatcher_switch_to_view(dispatcher, InfraredViewQuickRemote);
-        furi_event_loop_timer_start(scroll_timer, furi_ms_to_ticks(INFRARED_QUICK_SCROLL_MS));
-        view_dispatcher_run(dispatcher);
-        furi_event_loop_timer_stop(scroll_timer);
-        view_dispatcher_remove_view(dispatcher, InfraredViewQuickRemote);
+        infrared_quick_remote_grid_run(infrared);
     }
 
-    furi_event_loop_timer_free(scroll_timer);
-    view_free(view);
     view_free(list_view);
     for(size_t i = 0; i < saved->count; ++i) {
         furi_string_free(saved->names[i]);
     }
     free(saved);
+    UNUSED(dispatcher);
 }

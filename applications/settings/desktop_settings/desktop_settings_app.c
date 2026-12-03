@@ -45,6 +45,8 @@ DesktopSettingsApp* desktop_settings_app_alloc(void) {
     app->pin_setup_howto2_view = desktop_settings_view_pin_setup_howto2_alloc();
     app->dialog_ex = dialog_ex_alloc();
     app->home_screen_view = desktop_settings_view_home_screen_alloc();
+    app->lock_screen_view = desktop_settings_view_lock_screen_alloc();
+    app->text_input_view = text_input_alloc();
 
     view_dispatcher_add_view(
         app->view_dispatcher, DesktopSettingsAppViewMenu, submenu_get_view(app->submenu));
@@ -72,6 +74,14 @@ DesktopSettingsApp* desktop_settings_app_alloc(void) {
         app->view_dispatcher,
         DesktopSettingsAppViewIdHomeScreen,
         desktop_settings_view_home_screen_get_view(app->home_screen_view));
+    view_dispatcher_add_view(
+        app->view_dispatcher,
+        DesktopSettingsAppViewIdLockScreen,
+        desktop_settings_view_lock_screen_get_view(app->lock_screen_view));
+    view_dispatcher_add_view(
+        app->view_dispatcher,
+        DesktopSettingsAppViewIdTextInput,
+        text_input_get_view(app->text_input_view));
     return app;
 }
 
@@ -86,6 +96,8 @@ void desktop_settings_app_free(DesktopSettingsApp* app) {
     view_dispatcher_remove_view(app->view_dispatcher, DesktopSettingsAppViewIdPinSetupHowto2);
     view_dispatcher_remove_view(app->view_dispatcher, DesktopSettingsAppViewDialogEx);
     view_dispatcher_remove_view(app->view_dispatcher, DesktopSettingsAppViewIdHomeScreen);
+    view_dispatcher_remove_view(app->view_dispatcher, DesktopSettingsAppViewIdLockScreen);
+    view_dispatcher_remove_view(app->view_dispatcher, DesktopSettingsAppViewIdTextInput);
     variable_item_list_free(app->variable_item_list);
     submenu_free(app->submenu);
     popup_free(app->popup);
@@ -94,6 +106,8 @@ void desktop_settings_app_free(DesktopSettingsApp* app) {
     desktop_settings_view_pin_setup_howto2_free(app->pin_setup_howto2_view);
     dialog_ex_free(app->dialog_ex);
     desktop_settings_view_home_screen_free(app->home_screen_view);
+    desktop_settings_view_lock_screen_free(app->lock_screen_view);
+    text_input_free(app->text_input_view);
     // View dispatcher
     view_dispatcher_free(app->view_dispatcher);
     scene_manager_free(app->scene_manager);

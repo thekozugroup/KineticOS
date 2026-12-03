@@ -12,6 +12,11 @@ void desktop_view_locked_set_callback(
     DesktopViewLocked* locked_view,
     DesktopViewLockedCallback callback,
     void* context);
+/** Set how the lock screen wears itself (same look as the home saver) */
+void desktop_view_locked_set_look(
+    DesktopViewLocked* locked_view,
+    DesktopLockStyle style,
+    const char* message);
 bool desktop_view_locked_update(DesktopViewLocked* locked_view);
 void desktop_view_locked_update_clock(DesktopViewLocked* locked_view);
 View* desktop_view_locked_get_view(DesktopViewLocked* locked_view);

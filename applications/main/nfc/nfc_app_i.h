@@ -24,6 +24,7 @@
 #include "views/detect_reader.h"
 #include "views/dict_attack.h"
 #include "views/kinetic_list.h"
+#include "views/kinetic_grid.h"
 #include "views/kinetic_status.h"
 
 #include <nfc/scenes/nfc_scene.h>
@@ -159,6 +160,9 @@ struct NfcApp {
     KineticStatus* kinetic_status;
     // Portrait list shared by the NFC hub and the saved cards list.
     KineticList* kinetic_list;
+    // Amiibo grid: the scene owns the store; the view only borrows it while mounted.
+    KineticGrid* kinetic_grid;
+    KineticGridStore* kinetic_grid_store;
     // Launched from the KineticOS Home Screen with the "kinetic-read" argument.
     bool kinetic_read;
     // Saved cards list opened from the hub's Emulate row: OK emulates the card directly.
@@ -203,6 +207,7 @@ typedef enum {
     NfcViewDetectReader,
     NfcViewKineticStatus,
     NfcViewKineticList,
+    NfcViewKineticGrid,
 } NfcView;
 
 typedef enum {

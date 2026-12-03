@@ -21,21 +21,23 @@ const uint16_t ble_spam_interval_ms[BLE_SPAM_INTERVAL_COUNT] = {100, 250, 500, 1
 const char* const ble_spam_interval_label[BLE_SPAM_INTERVAL_COUNT] =
     {"100ms", "250ms", "500ms", "1s"};
 
-/* Made-up Kinetic-branded gadget names. None of these copies a real vendor's
- * advertising format; they are only strings for the name spinner. */
+/* Harmless prank names in the spirit of name-spinner apps: silly strings and
+ * made-up Kinetic-branded gadgets. None of these copies a real vendor's
+ * advertising format; they are only strings for the name spinner. Keep each
+ * name at most BLE_SPAM_NAME_MAX characters. */
 const char* const ble_spam_names[BLE_SPAM_NAME_COUNT] = {
     "Kinetic Pod",
     "Kinetic Air",
-    "Kinetic Buds",
-    "Kinetic Tag",
-    "KNT Watch",
-    "KNT Speaker",
-    "KNT Keyboard",
-    "Kinetic Ring",
-    "Kinetic Band",
-    "KNT Remote",
-    "Kinetic Door",
-    "KNT Doorbell",
+    "YAP YAP YAP",
+    "Hello There",
+    "Unknown Device",
+    "Scan Me",
+    "Connect Me",
+    "Virus Detected",
+    "Battery 1%",
+    "Reconnect Me",
+    "Where Am I?",
+    "Not A Drone",
 };
 
 const char* const ble_spam_mode_label[BLE_SPAM_MODE_COUNT] =

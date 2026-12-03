@@ -1,4 +1,5 @@
 #include <furi.h>
+#include <string.h>
 
 #include "desktop_view_locked.h"
 #include "desktop_view_main.h"
@@ -30,7 +31,22 @@ typedef struct {
     bool pin_locked;
     DesktopViewLockedState view_state;
     uint16_t clock_stamp;
+    DesktopLockStyle style;
+    char message[DESKTOP_LOCK_MESSAGE_MAX];
 } DesktopViewLockedModel;
+
+void desktop_view_locked_set_look(
+    DesktopViewLocked* locked_view,
+    DesktopLockStyle style,
+    const char* message) {
+    furi_assert(locked_view);
+    DesktopViewLockedModel* model = view_get_model(locked_view->view);
+    const bool update = model->style != style ||
+                        strcmp(model->message, message ? message : "") != 0;
+    model->style = style;
+    strlcpy(model->message, message ? message : "", sizeof(model->message));
+    view_commit_model(locked_view->view, update);
+}
 
 void desktop_view_locked_set_callback(
     DesktopViewLocked* locked_view,
@@ -80,7 +96,7 @@ static void desktop_view_locked_draw(Canvas* canvas, void* model) {
     const DesktopViewLockedModel* locked = model;
     // The unlock hint appears only briefly after a key press
     const bool show_hint = locked->view_state == DesktopViewLockedStateLockedHintShown;
-    desktop_main_draw_saver(canvas, show_hint ? "Back x3" : NULL);
+    desktop_main_draw_saver(canvas, show_hint ? "Back x3" : NULL, locked->style, locked->message);
 }
 
 View* desktop_view_locked_get_view(DesktopViewLocked* locked_view) {

@@ -1,8 +1,12 @@
 #include <furi.h>
 #include <furi_hal_rtc.h>
 #include <assets_icons.h>
+#include <applications.h>
+#include <gui/elements.h>
 #include <locale/locale.h>
 #include <storage/storage.h>
+#include <string.h>
+#include <strings.h>
 
 #include "desktop_view_main.h"
 #include "../desktop_settings.h"
@@ -16,6 +20,8 @@ struct DesktopMainView {
     bool lock_screen_enabled;
     bool horizontal;
     bool ok_swallow;
+    bool launch_pending;
+    char launch_target[64];
 };
 
 #define DESKTOP_MAIN_VIEW_POWEROFF_TIMEOUT 5000
@@ -116,7 +122,18 @@ typedef enum {
     DesktopLauncherPageHome,
     DesktopLauncherPageSaver,
     DesktopLauncherPageAdvanced,
+    DesktopLauncherPageApps,
 } DesktopLauncherPage;
+
+// Flat Apps page: one row per app, no loader-menu or category hops.
+// Names for built-ins come from the firmware manifest; installed .faps keep
+// their filename, and a manifest match re-labels them with the official name.
+// The launcher view model is one heap block, so the list stays small. Sixty-four
+// rows covers every app that ships with the firmware.
+#define DESKTOP_APPS_MAX_NAMES   (64)
+#define DESKTOP_APPS_NAME_BYTES  (24)
+// No trailing slash: Fatfs rejects paths ending in '/' and paths with '//'
+#define DESKTOP_APPS_PREFIX      "/ext/apps"
 
 typedef struct {
     size_t selected;
@@ -128,7 +145,18 @@ typedef struct {
     uint8_t items[DESKTOP_HOME_ITEM_COUNT];
     size_t item_count;
     bool horizontal;
+    size_t apps_count;
+    size_t apps_selected;
+    size_t apps_scroll;
+    DesktopLockStyle lock_style;
+    char lock_message[DESKTOP_LOCK_MESSAGE_MAX];
 } DesktopLauncherModel;
+
+// One launcher view model is a single heap block, so the app list lives in
+// file-static storage instead: the desktop service runs one instance, and both
+// the scan (input callback) and the draw read it under the view model lock.
+static char apps_names[DESKTOP_APPS_MAX_NAMES][DESKTOP_APPS_NAME_BYTES];
+static char apps_paths[DESKTOP_APPS_MAX_NAMES][64];
 
 typedef struct {
     const char* label;
@@ -142,7 +170,7 @@ static const DesktopLauncherItem advanced_items[] = {
     {"Sub-GHz", DesktopMainEventOpenStockSubGhz},
     {"iButton", DesktopMainEventOpenStockIbutton},
     {"GPIO", DesktopMainEventOpenStockGpio},
-    {"Apps", DesktopMainEventOpenStockApps},
+    {"Apps", DesktopMainEventOpenAppsPage},
     {"Settings", DesktopMainEventOpenMenu},
 };
 
@@ -184,24 +212,58 @@ bool desktop_main_clock_tick(uint16_t* clock_stamp) {
     return changed;
 }
 
-void desktop_main_draw_saver(Canvas* canvas, const char* hint) {
+static void desktop_main_saver_time(char* time, size_t size) {
     DateTime datetime;
     furi_hal_rtc_get_datetime(&datetime);
-
-    char time[8];
     if(locale_get_time_format() == LocaleTimeFormat12h) {
         uint8_t hour = datetime.hour % 12;
-        snprintf(time, sizeof(time), "%u:%02u", hour ? hour : 12, datetime.minute);
+        snprintf(time, size, "%u:%02u", hour ? hour : 12, datetime.minute);
     } else {
-        snprintf(time, sizeof(time), "%02u:%02u", datetime.hour, datetime.minute);
+        snprintf(time, size, "%02u:%02u", datetime.hour, datetime.minute);
+    }
+}
+
+void desktop_main_draw_saver(
+    Canvas* canvas,
+    const char* hint,
+    DesktopLockStyle style,
+    const char* message) {
+    char time[8];
+    desktop_main_saver_time(time, sizeof(time));
+
+    canvas_set_color(canvas, ColorBlack);
+
+    if(style == DesktopLockStyleDots) {
+        // Even dotted field behind the clock
+        for(int32_t y = 4; y < 124; y += 4) {
+            for(int32_t x = 2 + (y % 8 ? 2 : 0); x < 62; x += 4) {
+                canvas_draw_dot(canvas, x, y);
+            }
+        }
     }
 
-    // Time lockup centered; small Kinetic label sits under it, left aligned
-    canvas_set_color(canvas, ColorBlack);
+    if(style == DesktopLockStyleCard) {
+        canvas_draw_rframe(canvas, 4, 34, 56, 60, 6);
+    }
+
+    // Time lockup centered; style decides what sits under it
     canvas_set_font(canvas, FontBigNumbers);
     canvas_draw_str_aligned(canvas, 32, 48, AlignCenter, AlignTop, time);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 4, 78, AlignLeft, AlignTop, "Kinetic");
+
+    if(style == DesktopLockStyleClock) {
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(canvas, 4, 78, AlignLeft, AlignTop, "Kinetic");
+    } else if(style == DesktopLockStyleCard) {
+        canvas_set_font(canvas, FontSecondary);
+        if(message && message[0]) {
+            FuriString* text = furi_string_alloc_set(message);
+            elements_multiline_text_aligned(canvas, 32, 78, AlignCenter, AlignTop,
+                                            furi_string_get_cstr(text));
+            furi_string_free(text);
+        } else {
+            canvas_draw_str_aligned(canvas, 32, 80, AlignCenter, AlignTop, "No message yet");
+        }
+    }
 
     if(hint) {
         canvas_set_font(canvas, FontSecondary);
@@ -249,18 +311,19 @@ static void desktop_main_draw_row(
     canvas_draw_str_aligned(canvas, 8, y + g->row_h / 2, AlignLeft, AlignCenter, label);
 }
 
-// True when any visible label from the getter is too wide for the primary font.
+// True when ANY label in the whole list is too wide for the primary font.
+// The decision must cover the full list, not the visible window: a per-window
+// check made rows change font as the user scrolled past a long label.
 typedef const char* (*DesktopLauncherLabelGetter)(size_t index, void* context);
 
-static bool desktop_main_page_needs_small_font(
+static bool desktop_main_list_needs_small_font(
     Canvas* canvas,
     const DesktopLauncherGeom* g,
-    size_t start,
     size_t count,
     DesktopLauncherLabelGetter get_label,
     void* context) {
     canvas_set_font(canvas, FontPrimary);
-    for(size_t i = start; i < start + (size_t)g->rows && i < count; i++) {
+    for(size_t i = 0; i < count; i++) {
         const char* label = get_label(i, context);
         if(label && canvas_string_width(canvas, label) > g->label_width) return true;
     }
@@ -293,6 +356,136 @@ static void
     }
 }
 
+// ---- Flat Apps page -------------------------------------------------------
+// One row per app: .faps found on the SD card (relabelled from the firmware
+// manifest when one matches) plus the built-in apps. No loader-menu hop and
+// no category folders, so every app is one screen away from Home.
+
+static const char* desktop_main_manifest_name_for_path(const char* path) {
+    const char* base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    for(size_t i = 0; i < FLIPPER_EXTERNAL_APPS_COUNT; i++) {
+        const char* mbase = strrchr(FLIPPER_EXTERNAL_APPS[i].path, '/');
+        mbase = mbase ? mbase + 1 : FLIPPER_EXTERNAL_APPS[i].path;
+        if(strcasecmp(mbase, base) == 0) return FLIPPER_EXTERNAL_APPS[i].name;
+    }
+    return NULL;
+}
+
+static void desktop_main_app_label(char* dst, const char* path) {
+    const char* manifest = desktop_main_manifest_name_for_path(path);
+    if(manifest) {
+        strlcpy(dst, manifest, DESKTOP_APPS_NAME_BYTES);
+        return;
+    }
+    const char* base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    strlcpy(dst, base, DESKTOP_APPS_NAME_BYTES);
+    // Trim the .fap extension so "Snake Game.fap" reads "Snake Game"
+    char* dot = strrchr(dst, '.');
+    if(dot && strcasecmp(dot, ".fap") == 0) *dot = '\0';
+    // Underscores read as typos in a label
+    for(char* c = dst; *c; c++) {
+        if(*c == '_') *c = ' ';
+    }
+}
+
+static void desktop_main_app_insert(DesktopLauncherModel* model, const char* label, const char* path) {
+    if(model->apps_count >= DESKTOP_APPS_MAX_NAMES) return;
+    size_t pos = model->apps_count;
+    while(pos > 0 && strcasecmp(apps_names[pos - 1], label) > 0) {
+        memcpy(apps_names[pos], apps_names[pos - 1], DESKTOP_APPS_NAME_BYTES);
+        memcpy(apps_paths[pos], apps_paths[pos - 1], 64);
+        pos--;
+    }
+    strlcpy(apps_names[pos], label, DESKTOP_APPS_NAME_BYTES);
+    strlcpy(apps_paths[pos], path, 64);
+    model->apps_count++;
+}
+
+static void desktop_main_scan_dir(
+    Storage* storage,
+    DesktopLauncherModel* model,
+    const char* dir) {
+    File* handle = storage_file_alloc(storage);
+    if(storage_dir_open(handle, dir)) {
+        FileInfo info;
+        char name[128];
+        while(storage_dir_read(handle, &info, name, sizeof(name))) {
+            if(name[0] == '.') continue; // dotfiles and macOS "._" files
+            if(model->apps_count >= DESKTOP_APPS_MAX_NAMES) break;
+            if(file_info_is_dir(&info)) {
+                FuriString* sub = furi_string_alloc_printf("%s/%s", dir, name);
+                desktop_main_scan_dir(storage, model, furi_string_get_cstr(sub));
+                furi_string_free(sub);
+            } else {
+                const size_t len = strlen(name);
+                if(len <= 4 || strcasecmp(name + len - 4, ".fap") != 0) continue;
+                char path[64];
+                const int written = snprintf(path, sizeof(path), "%s/%s", dir, name);
+                if(written <= 0 || (size_t)written >= sizeof(path)) continue;
+                char label[DESKTOP_APPS_NAME_BYTES];
+                desktop_main_app_label(label, path);
+                desktop_main_app_insert(model, label, path);
+            }
+        }
+    }
+    storage_dir_close(handle);
+    storage_file_free(handle);
+}
+
+static void desktop_main_apps_scan(DesktopLauncherModel* model) {
+    model->apps_count = 0;
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    if(storage_common_exists(storage, DESKTOP_APPS_PREFIX)) {
+        desktop_main_scan_dir(storage, model, DESKTOP_APPS_PREFIX);
+    }
+    furi_record_close(RECORD_STORAGE);
+    for(size_t i = 0; i < FLIPPER_APPS_COUNT; i++) {
+        const char* name = FLIPPER_APPS[i].name;
+        if(!name || !name[0]) continue;
+        // The loader starts built-ins by their manifest name
+        desktop_main_app_insert(model, name, name);
+    }
+    model->apps_selected = 0;
+    model->apps_scroll = 0;
+}
+
+static const char* desktop_main_apps_label(size_t index, void* context) {
+    UNUSED(context);
+    return apps_names[index];
+}
+
+static void desktop_main_apps_draw(
+    Canvas* canvas,
+    const DesktopLauncherGeom* g,
+    const DesktopLauncherModel* model) {
+    desktop_main_draw_heading(canvas, g, "Apps");
+
+    if(model->apps_count == 0) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(canvas, 32, 46, AlignCenter, AlignBottom, "No apps yet");
+        canvas_set_font(canvas, FontSecondary);
+        elements_multiline_text_aligned(
+            canvas, 32, 58, AlignCenter, AlignTop, "Copy .fap files to\nSD at /ext/apps");
+        desktop_main_draw_footer(canvas, g, 0, 0);
+        return;
+    }
+
+    const size_t count = model->apps_count;
+    const bool small_font =
+        desktop_main_list_needs_small_font(canvas, g, count, desktop_main_apps_label, NULL);
+    for(size_t row = 0; row < (size_t)g->rows; row++) {
+        const size_t i = model->apps_scroll + row;
+        if(i >= count) break;
+        desktop_main_draw_row(
+            canvas, g, row, i == model->apps_selected, apps_names[i], small_font);
+    }
+    desktop_main_draw_scrollbar(canvas, g, model->apps_scroll, count);
+    desktop_main_draw_footer(canvas, g, model->apps_selected, count);
+}
+
 static const char* desktop_main_advanced_label(size_t index, void* context) {
     UNUSED(context);
     return advanced_items[index].label;
@@ -306,7 +499,7 @@ static void desktop_main_advanced_draw(
 
     const size_t count = COUNT_OF(advanced_items);
     const bool small_font =
-        desktop_main_page_needs_small_font(canvas, g, model->advanced_scroll, count,
+        desktop_main_list_needs_small_font(canvas, g, count,
                                            desktop_main_advanced_label, NULL);
     for(size_t row = 0; row < (size_t)g->rows; row++) {
         const size_t i = model->advanced_scroll + row;
@@ -334,15 +527,19 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
         return;
     }
 
+    if(model->page == DesktopLauncherPageApps) {
+        desktop_main_apps_draw(canvas, &geom, model);
+        return;
+    }
+
     if(model->page == DesktopLauncherPageSaver) {
-        desktop_main_draw_saver(canvas, NULL);
+        desktop_main_draw_saver(canvas, NULL, model->lock_style, model->lock_message);
         return;
     }
 
     desktop_main_draw_heading(canvas, &geom, "Kinetic");
-    const bool small_font = desktop_main_page_needs_small_font(
-        canvas, &geom, model->scroll, model->item_count, desktop_main_home_label,
-        (void*)model);
+    const bool small_font = desktop_main_list_needs_small_font(
+        canvas, &geom, model->item_count, desktop_main_home_label, (void*)model);
     for(size_t row = 0; row < (size_t)geom.rows; row++) {
         const size_t i = model->scroll + row;
         if(i >= model->item_count) break;
@@ -427,7 +624,42 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
     }
 
     DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
-    const bool advanced = model->page == DesktopLauncherPageAdvanced;
+    const DesktopLauncherPage page = model->page;
+
+    // The flat Apps page lives inside the launcher view.
+    if(page == DesktopLauncherPageApps) {
+        const size_t count = model->apps_count;
+        if(short_press && event->key == InputKeyBack) {
+            model->page = DesktopLauncherPageHome;
+            view_commit_model(main_view->launcher_view, true);
+            return true;
+        }
+        if(count == 0) {
+            view_commit_model(main_view->launcher_view, false);
+            return true;
+        }
+        if(model->apps_selected >= count) model->apps_selected = 0;
+        bool update = false;
+        if(event->key == InputKeyDown || event->key == InputKeyUp) {
+            const size_t step = event->key == InputKeyUp ? count - 1 : 1;
+            model->apps_selected = (model->apps_selected + step) % count;
+            const DesktopLauncherGeom geom = desktop_main_geom(main_view->horizontal);
+            desktop_main_list_follow(model->apps_selected, &model->apps_scroll, count, &geom);
+            update = true;
+        } else if(short_press && event->key == InputKeyOk) {
+            // Hand the chosen path to the scene; the loader starts it there.
+            strlcpy(main_view->launch_target, apps_paths[model->apps_selected],
+                    sizeof(main_view->launch_target));
+            main_view->launch_pending = true;
+            view_commit_model(main_view->launcher_view, false);
+            main_view->callback(DesktopMainEventLaunchStagedApp, main_view->context);
+            return true;
+        }
+        view_commit_model(main_view->launcher_view, update);
+        return true;
+    }
+
+    const bool advanced = page == DesktopLauncherPageAdvanced;
     const size_t count = advanced ? COUNT_OF(advanced_items) : model->item_count;
     size_t* selected = advanced ? &model->advanced_selected : &model->selected;
     if(count == 0) {
@@ -436,10 +668,15 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
     }
     if(*selected >= count) *selected = 0;
     DesktopEvent action;
+    bool opens_apps_page = false;
     if(advanced) {
         action = advanced_items[*selected].event;
+        opens_apps_page = (action == DesktopMainEventOpenAppsPage);
     } else if(model->items[*selected] == DesktopHomeItemAdvanced) {
         action = DesktopMainEventOpenAdvancedPage;
+    } else if(model->items[*selected] == DesktopHomeItemApps) {
+        action = DesktopMainEventOpenAppsPage;
+        opens_apps_page = true;
     } else {
         action = (DesktopEvent)(DesktopMainEventOpenHomeItem + model->items[*selected]);
     }
@@ -485,6 +722,12 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
                 desktop_main_open_advanced(model);
                 update = true;
             }
+        } else if(opens_apps_page && short_press) {
+            // The Apps page opens inside this view, so scan while the model
+            // lock is held; the list is small enough for one pass.
+            desktop_main_apps_scan(model);
+            model->page = DesktopLauncherPageApps;
+            update = true;
         } else {
             dispatch = short_press;
         }
@@ -493,6 +736,14 @@ static bool desktop_main_launcher_input(InputEvent* event, void* context) {
     if(dispatch) {
         main_view->callback(action, main_view->context);
     }
+    return true;
+}
+
+bool desktop_main_take_staged_app(DesktopMainView* main_view, char* out, size_t out_size) {
+    furi_assert(main_view);
+    if(!main_view->launch_pending) return false;
+    main_view->launch_pending = false;
+    strlcpy(out, main_view->launch_target, out_size);
     return true;
 }
 
@@ -595,6 +846,19 @@ void desktop_main_set_home_config(
 void desktop_main_set_dummy_mode_state(DesktopMainView* main_view, bool dummy_mode) {
     furi_assert(main_view);
     main_view->dummy_mode = dummy_mode;
+}
+
+void desktop_main_set_lock_look(
+    DesktopMainView* main_view,
+    DesktopLockStyle style,
+    const char* message) {
+    furi_assert(main_view);
+    DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
+    const bool update = model->lock_style != style ||
+                        strcmp(model->lock_message, message ? message : "") != 0;
+    model->lock_style = style;
+    strlcpy(model->lock_message, message ? message : "", sizeof(model->lock_message));
+    view_commit_model(main_view->launcher_view, update);
 }
 
 void desktop_main_set_lock_screen_state(DesktopMainView* main_view, bool enabled) {

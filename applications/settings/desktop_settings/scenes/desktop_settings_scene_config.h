@@ -10,3 +10,5 @@ ADD_SCENE(desktop_settings, pin_setup_howto2, PinSetupHowto2)
 ADD_SCENE(desktop_settings, pin_setup_done, PinSetupDone)
 
 ADD_SCENE(desktop_settings, home_screen, HomeScreen)
+ADD_SCENE(desktop_settings, lock_screen, LockScreen)
+ADD_SCENE(desktop_settings, lock_message, LockMessage)

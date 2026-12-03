@@ -15,7 +15,10 @@ typedef enum {
     DesktopMainEventOpenStockSubGhz,
     DesktopMainEventOpenStockIbutton,
     DesktopMainEventOpenStockGpio,
-    DesktopMainEventOpenStockApps,
+    // Apps opens a flat page inside the launcher view; the scene only sees
+    // DesktopMainEventLaunchStagedApp when a row is taken.
+    DesktopMainEventOpenAppsPage,
+    DesktopMainEventLaunchStagedApp,
     DesktopMainEventOpenLauncher,
     DesktopMainEventOpenAdvancedPage,
     DesktopMainEventRotateLauncher,

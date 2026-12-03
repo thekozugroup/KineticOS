@@ -7,6 +7,7 @@
 #include <gui/modules/submenu.h>
 #include <gui/modules/variable_item_list.h>
 #include <gui/modules/dialog_ex.h>
+#include <gui/modules/text_input.h>
 #include <dialogs/dialogs.h>
 #include <assets_icons.h>
 
@@ -15,6 +16,7 @@
 #include "views/desktop_settings_view_pin_setup_howto.h"
 #include "views/desktop_settings_view_pin_setup_howto2.h"
 #include "views/desktop_settings_view_home_screen.h"
+#include "views/desktop_settings_view_lock_screen.h"
 
 typedef enum {
     DesktopSettingsAppViewMenu,
@@ -25,6 +27,8 @@ typedef enum {
     DesktopSettingsAppViewIdPinSetupHowto2,
     DesktopSettingsAppViewDialogEx,
     DesktopSettingsAppViewIdHomeScreen,
+    DesktopSettingsAppViewIdLockScreen,
+    DesktopSettingsAppViewIdTextInput,
 } DesktopSettingsAppView;
 
 typedef struct {
@@ -42,6 +46,8 @@ typedef struct {
     DesktopSettingsViewPinSetupHowto2* pin_setup_howto2_view;
     DialogEx* dialog_ex;
     DesktopSettingsViewHomeScreen* home_screen_view;
+    DesktopSettingsViewLockScreen* lock_screen_view;
+    TextInput* text_input_view;
 
     DesktopPinCode pincode_buffer;
     bool pincode_buffer_filled;

@@ -9,10 +9,23 @@
 #define DESKTOP_SETTINGS_VER_10 (10)
 #define DESKTOP_SETTINGS_VER_11 (11)
 #define DESKTOP_SETTINGS_VER_12 (12)
-#define DESKTOP_SETTINGS_VER    (13)
+#define DESKTOP_SETTINGS_VER_13 (13)
+#define DESKTOP_SETTINGS_VER    (14)
 
 #define DESKTOP_SETTINGS_PATH  INT_PATH(DESKTOP_SETTINGS_FILE_NAME)
 #define DESKTOP_SETTINGS_MAGIC (0x17)
+
+// v13 is the current DesktopSettings minus the v14 lock look fields
+typedef struct {
+    uint32_t auto_lock_delay_ms;
+    uint8_t dummy_mode;
+    uint8_t display_clock;
+    FavoriteApp favorite_apps[FavoriteAppNumber];
+    FavoriteApp dummy_apps[DummyAppNumber];
+    uint8_t lock_screen_enabled;
+    uint8_t home_order[DESKTOP_HOME_ITEM_COUNT];
+    uint32_t home_visible_mask;
+} DesktopSettingsV13;
 
 typedef struct {
     uint32_t auto_lock_delay_ms;
@@ -36,11 +49,13 @@ typedef struct {
     DesktopSettingsV11 settings;
 } DesktopSettingsV10;
 
-// Actual sizes of DesktopSettings v10, v11, v12 and v13
+// Actual sizes of DesktopSettings v10..v13 and the current v14
 static_assert(sizeof(DesktopSettingsV10) == 1044, "DesktopSettings v10 layout changed");
 static_assert(sizeof(DesktopSettingsV11) == 1032, "DesktopSettings v11 layout changed");
 static_assert(sizeof(DesktopSettingsV12) == 1032, "DesktopSettings v12 layout changed");
-static_assert(sizeof(DesktopSettings) == 1052, "DesktopSettings v13 layout changed");
+static_assert(sizeof(DesktopSettingsV13) == 1052, "DesktopSettings v13 layout changed");
+static_assert(sizeof(DesktopSettings) == 1088, "DesktopSettings v14 layout changed");
+static_assert(DesktopLockStyleNumber <= 8, "lock_style stored in a uint8_t with room to grow");
 static_assert(DesktopHomeItemNumber == DESKTOP_HOME_ITEM_COUNT, "Home item count mismatch");
 static_assert(DESKTOP_HOME_ITEM_COUNT <= 32, "home_visible_mask holds 32 items");
 
@@ -59,6 +74,7 @@ static const DesktopHomeItemInfo desktop_home_items[DESKTOP_HOME_ITEM_COUNT] = {
     [DesktopHomeItemFindMy] = {"Find My", EXT_PATH("apps/Bluetooth/findmyflipper.fap"), NULL},
     [DesktopHomeItemBeacon] = {"BLE Beacon", EXT_PATH("apps/Bluetooth/blebeacon.fap"), NULL},
     [DesktopHomeItemAdvanced] = {"Advanced", NULL, NULL},
+    [DesktopHomeItemApps] = {"Apps", NULL, NULL},
     [DesktopHomeItemSignalLock] = {"Signal Lock", EXT_PATH("apps/Sub-GHz/kinetic_rf.fap"), NULL},
 };
 
@@ -74,6 +90,7 @@ static const uint8_t desktop_home_default_order[DESKTOP_HOME_ITEM_COUNT] = {
     DesktopHomeItemDetector,
     DesktopHomeItemSecurityKey,
     DesktopHomeItemAdvanced,
+    DesktopHomeItemApps,
     DesktopHomeItemTotp,
     DesktopHomeItemMacros,
     DesktopHomeItemClock,
@@ -90,7 +107,7 @@ static const uint8_t desktop_home_default_order[DESKTOP_HOME_ITEM_COUNT] = {
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemDetector) |                                            \
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemSignalLock) |                                          \
      DESKTOP_HOME_ITEM_BIT(DesktopHomeItemTorch) | DESKTOP_HOME_ITEM_BIT(DesktopHomeItemTimer) | \
-     DESKTOP_HOME_ITEM_BIT(DesktopHomeItemAdvanced))
+     DESKTOP_HOME_ITEM_BIT(DesktopHomeItemAdvanced) | DESKTOP_HOME_ITEM_BIT(DesktopHomeItemApps))
 
 const DesktopHomeItemInfo* desktop_settings_home_item(uint32_t id) {
     if(id >= DESKTOP_HOME_ITEM_COUNT) return NULL;
@@ -101,6 +118,12 @@ void desktop_settings_reset_home(DesktopSettings* settings) {
     furi_assert(settings);
     memcpy(settings->home_order, desktop_home_default_order, sizeof(settings->home_order));
     settings->home_visible_mask = DESKTOP_HOME_DEFAULT_VISIBLE_MASK;
+}
+
+void desktop_settings_reset_lock(DesktopSettings* settings) {
+    furi_assert(settings);
+    settings->lock_style = DesktopLockStyleClock;
+    settings->lock_message[0] = '\0';
 }
 
 void desktop_settings_sanitize_home(DesktopSettings* settings) {
@@ -117,20 +140,39 @@ void desktop_settings_sanitize_home(DesktopSettings* settings) {
             order[count++] = id;
         }
     }
+    uint32_t added_visible_mask = 0;
     for(size_t i = 0; i < DESKTOP_HOME_ITEM_COUNT; i++) {
         const uint8_t id = desktop_home_default_order[i];
         if(!seen[id]) {
             seen[id] = true;
             order[count++] = id;
+            // Items introduced by a newer firmware appear by default; anything the
+            // user already had stays exactly as they left it, including hidden.
+            added_visible_mask |= DESKTOP_HOME_ITEM_BIT(id);
         }
     }
     furi_check(count == DESKTOP_HOME_ITEM_COUNT);
     memcpy(settings->home_order, order, sizeof(settings->home_order));
 
     settings->home_visible_mask &= DESKTOP_HOME_ITEM_ALL_MASK;
+    settings->home_visible_mask |= (added_visible_mask & DESKTOP_HOME_ITEM_ALL_MASK);
     if(settings->home_visible_mask == 0) {
         settings->home_visible_mask = DESKTOP_HOME_ITEM_BIT(DesktopHomeItemAdvanced);
     }
+}
+
+static void desktop_settings_sanitize_lock(DesktopSettings* settings) {
+    if(settings->lock_style >= DesktopLockStyleNumber) {
+        settings->lock_style = DesktopLockStyleClock;
+    }
+    settings->lock_message[DESKTOP_LOCK_MESSAGE_MAX - 1] = '\0';
+}
+
+static void
+    desktop_settings_migrate_v13(DesktopSettings* settings, const DesktopSettingsV13* old) {
+    memcpy(settings, old, sizeof(DesktopSettingsV13));
+    settings->lock_style = DesktopLockStyleClock;
+    settings->lock_message[0] = '\0';
 }
 
 static void
@@ -176,7 +218,26 @@ void desktop_settings_load(DesktopSettings* settings) {
 
             if(success) {
                 desktop_settings_sanitize_home(settings);
+                desktop_settings_sanitize_lock(settings);
             }
+
+        } else if(version == DESKTOP_SETTINGS_VER_13) {
+            DesktopSettingsV13* settings_v13 = malloc(sizeof(DesktopSettingsV13));
+
+            success = saved_struct_load(
+                DESKTOP_SETTINGS_PATH,
+                settings_v13,
+                sizeof(DesktopSettingsV13),
+                DESKTOP_SETTINGS_MAGIC,
+                DESKTOP_SETTINGS_VER_13);
+
+            if(success) {
+                desktop_settings_migrate_v13(settings, settings_v13);
+                desktop_settings_sanitize_home(settings);
+                desktop_settings_sanitize_lock(settings);
+            }
+
+            free(settings_v13);
 
         } else if(version == DESKTOP_SETTINGS_VER_12) {
             DesktopSettingsV12* settings_v12 = malloc(sizeof(DesktopSettingsV12));

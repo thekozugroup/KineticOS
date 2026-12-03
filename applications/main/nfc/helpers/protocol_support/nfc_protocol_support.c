@@ -781,12 +781,15 @@ static void nfc_protocol_support_scene_emulate_kinetic_setup(NfcApp* instance) {
     const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
     const bool uid_only = nfc_protocol_support_has_feature(protocol, NfcProtocolFeatureEmulateUid);
     const bool saved = !furi_string_empty(instance->file_name);
+    // Amiibo live in /ext/nfc/amiibo and step among themselves, not saved cards.
+    const bool amiibo = saved && furi_string_search_str(instance->file_path, "/amiibo/") !=
+                                     FURI_STRING_FAILURE;
     KineticStatus* status = instance->kinetic_status;
 
     FuriString* temp_str = furi_string_alloc();
 
     kinetic_status_reset(status);
-    kinetic_status_set_title(status, uid_only ? "UID" : "Emulate");
+    kinetic_status_set_title(status, amiibo ? "Amiibo" : (uid_only ? "UID" : "Emulate"));
     kinetic_status_set_chip(status, "Active", true);
 
     nfc_kinetic_emulate_saved_icon =
@@ -802,7 +805,7 @@ static void nfc_protocol_support_scene_emulate_kinetic_setup(NfcApp* instance) {
         furi_string_replace_str(temp_str, "Mifare", "MIFARE");
         kinetic_status_set_detail(status, furi_string_get_cstr(temp_str));
         // Left/Right step between saved cards; the icon comes from each card's save.
-        kinetic_status_set_hint(status, "< > Card");
+        kinetic_status_set_hint(status, amiibo ? "< > Amiibo" : "< > Card");
     } else {
         kinetic_status_set_text(status, "Unsaved");
         if(uid_only) {
@@ -833,19 +836,59 @@ static void nfc_protocol_support_scene_emulate_kinetic_setup(NfcApp* instance) {
 // /ext/nfc/*.nfc, re-run the per-protocol emulate setup (which re-allocs the
 // listener for the new data), and re-render. Each card shows the icon saved with it.
 // Returns false if there is nothing to step to.
+static bool nfc_protocol_support_scene_emulate_kinetic_load(NfcApp* instance, FuriString* path);
+
 static bool nfc_protocol_support_scene_emulate_kinetic_switch(
     NfcApp* instance,
     bool forward) {
     if(furi_string_empty(instance->file_name)) return false;
 
-    // Collect saved card names the same way the Saved list does.
+    // The Amiibo grid already holds the full sorted set in its store. Reuse it:
+    // rescanning the folder here is capped at KINETIC_LIST_MAX_ITEMS (64) names,
+    // which drops the open card out of the list and makes stepping do nothing.
+    const KineticGridStore* amiibo_store = instance->kinetic_grid_store;
+    const bool from_amiibo =
+        amiibo_store && kinetic_grid_store_count(amiibo_store) > 0 &&
+        furi_string_search_str(instance->file_path, "/amiibo/") != FURI_STRING_FAILURE;
+    if(from_amiibo) {
+        const size_t count = kinetic_grid_store_count(amiibo_store);
+        // file_name keeps the ".nfc" extension; the store holds bare names
+        FuriString* bare = furi_string_alloc_set(instance->file_name);
+        const size_t ext_len = strlen(NFC_APP_EXTENSION);
+        if(furi_string_end_with_str(bare, NFC_APP_EXTENSION)) {
+            furi_string_left(bare, furi_string_size(bare) - ext_len);
+        }
+        long cur = -1;
+        for(size_t i = 0; i < count; i++) {
+            if(strcasecmp(kinetic_grid_store_get(amiibo_store, i), furi_string_get_cstr(bare)) ==
+               0) {
+                cur = (long)i;
+                break;
+            }
+        }
+        furi_string_free(bare);
+        if(cur < 0 || count <= 1) return false;
+        const size_t next = forward ? (size_t)((cur + 1) % (long)count) :
+                                      (size_t)((cur + (long)count - 1) % (long)count);
+        FuriString* path = furi_string_alloc_printf(
+            "%s/%s%s",
+            kinetic_grid_store_folder(amiibo_store),
+            kinetic_grid_store_get(amiibo_store, next),
+            NFC_APP_EXTENSION);
+        nfc_protocol_support_scene_emulate_kinetic_load(instance, path);
+        return true;
+    }
+
+    // Step between cards in the folder the current card was opened from.
     FuriString* names[KINETIC_LIST_MAX_ITEMS];
     size_t count = 0;
     char* fname = malloc(256);
     FileInfo info;
     File* dir = storage_file_alloc(instance->storage);
+    FuriString* dir_path = furi_string_alloc();
+    path_extract_dirname(furi_string_get_cstr(instance->file_path), dir_path);
 
-    if(storage_dir_open(dir, NFC_APP_FOLDER)) {
+    if(!furi_string_empty(dir_path) && storage_dir_open(dir, furi_string_get_cstr(dir_path))) {
         while(count < KINETIC_LIST_MAX_ITEMS && storage_dir_read(dir, &info, fname, 256)) {
             if(file_info_is_dir(&info) || fname[0] == '.') continue;
             const size_t len = strlen(fname);
@@ -890,11 +933,20 @@ static bool nfc_protocol_support_scene_emulate_kinetic_switch(
                                   (size_t)((cur + (long)count - 1) % (long)count);
 
     FuriString* path = furi_string_alloc_printf(
-        "%s/%s%s", NFC_APP_FOLDER, furi_string_get_cstr(names[next]), NFC_APP_EXTENSION);
+        "%s/%s%s", furi_string_get_cstr(dir_path), furi_string_get_cstr(names[next]),
+        NFC_APP_EXTENSION);
+    furi_string_free(dir_path);
     furi_string_free(names[next]);
     for(size_t i = 0; i < count; i++)
         if((size_t)i != next) furi_string_free(names[i]);
 
+    nfc_protocol_support_scene_emulate_kinetic_load(instance, path);
+    return true;
+}
+
+// Loads the card at path into the running emulate screen: saves the icon of the
+// card being left, swaps the listener, and repaints. Takes ownership of path.
+static bool nfc_protocol_support_scene_emulate_kinetic_load(NfcApp* instance, FuriString* path) {
     // Persist the icon that was showing on the card we are leaving.
     const KineticCardIcon old_icon = kinetic_status_get_card_icon(instance->kinetic_status);
     if(old_icon != nfc_kinetic_emulate_saved_icon) {
@@ -935,7 +987,13 @@ static bool nfc_protocol_support_scene_emulate_kinetic_switch(
     nfc_protocol_support_scene_emulate_kinetic_setup(instance);
     scene_manager_set_scene_state(
         instance->scene_manager, NfcSceneEmulate, NfcSceneEmulateStateWidget);
-    kinetic_status_set_hint(instance->kinetic_status, "< > Card");
+    {
+        const bool now_amiibo =
+            !furi_string_empty(instance->file_name) &&
+            furi_string_search_str(instance->file_path, "/amiibo/") != FURI_STRING_FAILURE;
+        kinetic_status_set_hint(
+            instance->kinetic_status, now_amiibo ? "< > Amiibo" : "< > Card");
+    }
     view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticStatus);
     return true;
 }

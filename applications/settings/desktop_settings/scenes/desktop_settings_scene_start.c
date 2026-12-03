@@ -7,6 +7,7 @@
 typedef enum {
     DesktopSettingsLockScreen = 0,
     DesktopSettingsHomeScreen,
+    DesktopSettingsLockLook,
     DesktopSettingsPinSetup,
     DesktopSettingsAutoLockDelay,
     DesktopSettingsClockDisplay,
@@ -83,6 +84,8 @@ void desktop_settings_scene_start_on_enter(void* context) {
 
     variable_item_list_add(variable_item_list, "Home Screen", 1, NULL, NULL);
 
+    variable_item_list_add(variable_item_list, "Lock Screen Style", 1, NULL, NULL);
+
     variable_item_list_add(variable_item_list, "PIN Setup", 1, NULL, NULL);
 
     item = variable_item_list_add(
@@ -123,6 +126,10 @@ bool desktop_settings_scene_start_on_event(void* context, SceneManagerEvent even
         switch(event.event) {
         case DesktopSettingsHomeScreen:
             scene_manager_next_scene(app->scene_manager, DesktopSettingsAppSceneHomeScreen);
+            break;
+
+        case DesktopSettingsLockLook:
+            scene_manager_next_scene(app->scene_manager, DesktopSettingsAppSceneLockScreen);
             break;
 
         case DesktopSettingsPinSetup:

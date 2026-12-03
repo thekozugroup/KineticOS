@@ -89,10 +89,15 @@ bool desktop_scene_main_on_event(void* context, SceneManagerEvent event) {
             consumed = true;
             break;
 
-        case DesktopMainEventOpenStockApps:
-            loader_start_detached_with_gui_error(desktop->loader, LOADER_APPLICATIONS_NAME, NULL);
+        case DesktopMainEventLaunchStagedApp: {
+            // A row was taken on the flat Apps page inside the launcher view.
+            char target[64];
+            if(desktop_main_take_staged_app(desktop->main_view, target, sizeof(target))) {
+                loader_start_detached_with_gui_error(desktop->loader, target, NULL);
+            }
             consumed = true;
             break;
+        }
 
         case DesktopMainEventOpenMenu:
             loader_show_menu(desktop->loader);

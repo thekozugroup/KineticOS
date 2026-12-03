@@ -7,6 +7,7 @@ enum {
     NfcKineticHubIndexRead,
     NfcKineticHubIndexSaved,
     NfcKineticHubIndexEmulate,
+    NfcKineticHubIndexAmiibo,
     NfcKineticHubIndexAdd,
     NfcKineticHubIndexUnlock,
     NfcKineticHubIndexTools,
@@ -26,6 +27,7 @@ void nfc_scene_kinetic_hub_on_enter(void* context) {
     kinetic_list_add_item(list, "Read");
     kinetic_list_add_item(list, "Saved");
     kinetic_list_add_item(list, "Emulate");
+    kinetic_list_add_item(list, "Amiibo");
     kinetic_list_add_item(list, "Add");
     kinetic_list_add_item(list, "Unlock");
     kinetic_list_add_item(list, "Tools");
@@ -53,6 +55,11 @@ bool nfc_scene_kinetic_hub_on_event(void* context, SceneManagerEvent event) {
             // Fresh list: focus the first card.
             scene_manager_set_scene_state(nfc->scene_manager, NfcSceneFileSelect, 0);
             scene_manager_next_scene(nfc->scene_manager, NfcSceneFileSelect);
+            consumed = true;
+        } else if(event.event == NfcKineticHubIndexAmiibo) {
+            // Fresh grid: focus the first card; the scene rescans the SD folder.
+            scene_manager_set_scene_state(nfc->scene_manager, NfcSceneKineticAmiibo, 0);
+            scene_manager_next_scene(nfc->scene_manager, NfcSceneKineticAmiibo);
             consumed = true;
         } else if(event.event == NfcKineticHubIndexAdd) {
             scene_manager_next_scene(nfc->scene_manager, NfcSceneSetType);
