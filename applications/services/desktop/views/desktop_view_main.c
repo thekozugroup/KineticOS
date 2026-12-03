@@ -228,25 +228,43 @@ static void
     canvas_draw_box(canvas, g->track_x, thumb_y, 2, thumb_h);
 }
 
-// One launcher row: focus box radius 4 at x = 3, label at x = 8
+// One launcher row: focus box radius 4 at x = 3, label at x = 8.
+// The caller measures the whole page once and passes a single font choice, so every
+// row in a list matches. A per-row check made one long name render smaller than its
+// neighbours.
 static void desktop_main_draw_row(
     Canvas* canvas,
     const DesktopLauncherGeom* g,
     size_t row,
     bool focused,
-    const char* label) {
+    const char* label,
+    bool small_font) {
     const int32_t y = g->row_y + (int32_t)row * g->row_pitch;
     canvas_set_color(canvas, ColorBlack);
     if(focused) {
         canvas_draw_rbox(canvas, 3, y, g->row_box_w, g->row_h, 4);
         canvas_set_color(canvas, ColorWhite);
     }
-    // Fall back to the body font for labels wider than the row budget
-    canvas_set_font(canvas, FontPrimary);
-    if(canvas_string_width(canvas, label) > g->label_width) {
-        canvas_set_font(canvas, FontSecondary);
-    }
+    canvas_set_font(canvas, small_font ? FontSecondary : FontPrimary);
     canvas_draw_str_aligned(canvas, 8, y + g->row_h / 2, AlignLeft, AlignCenter, label);
+}
+
+// True when any visible label from the getter is too wide for the primary font.
+typedef const char* (*DesktopLauncherLabelGetter)(size_t index, void* context);
+
+static bool desktop_main_page_needs_small_font(
+    Canvas* canvas,
+    const DesktopLauncherGeom* g,
+    size_t start,
+    size_t count,
+    DesktopLauncherLabelGetter get_label,
+    void* context) {
+    canvas_set_font(canvas, FontPrimary);
+    for(size_t i = start; i < start + (size_t)g->rows && i < count; i++) {
+        const char* label = get_label(i, context);
+        if(label && canvas_string_width(canvas, label) > g->label_width) return true;
+    }
+    return false;
 }
 
 // Footer: position counter in the left slot, and in portrait the Open and Back icons
@@ -275,6 +293,11 @@ static void
     }
 }
 
+static const char* desktop_main_advanced_label(size_t index, void* context) {
+    UNUSED(context);
+    return advanced_items[index].label;
+}
+
 static void desktop_main_advanced_draw(
     Canvas* canvas,
     const DesktopLauncherGeom* g,
@@ -282,15 +305,24 @@ static void desktop_main_advanced_draw(
     desktop_main_draw_heading(canvas, g, "Advanced");
 
     const size_t count = COUNT_OF(advanced_items);
+    const bool small_font =
+        desktop_main_page_needs_small_font(canvas, g, model->advanced_scroll, count,
+                                           desktop_main_advanced_label, NULL);
     for(size_t row = 0; row < (size_t)g->rows; row++) {
         const size_t i = model->advanced_scroll + row;
         if(i >= count) break;
         desktop_main_draw_row(
-            canvas, g, row, i == model->advanced_selected, advanced_items[i].label);
+            canvas, g, row, i == model->advanced_selected, advanced_items[i].label, small_font);
     }
     desktop_main_draw_scrollbar(canvas, g, model->advanced_scroll, count);
 
     desktop_main_draw_footer(canvas, g, model->advanced_selected, count);
+}
+
+static const char* desktop_main_home_label(size_t index, void* context) {
+    const DesktopLauncherModel* model = context;
+    const DesktopHomeItemInfo* info = desktop_settings_home_item(model->items[index]);
+    return info ? info->label : NULL;
 }
 
 static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
@@ -308,12 +340,15 @@ static void desktop_main_launcher_draw(Canvas* canvas, void* context) {
     }
 
     desktop_main_draw_heading(canvas, &geom, "Kinetic");
+    const bool small_font = desktop_main_page_needs_small_font(
+        canvas, &geom, model->scroll, model->item_count, desktop_main_home_label,
+        (void*)model);
     for(size_t row = 0; row < (size_t)geom.rows; row++) {
         const size_t i = model->scroll + row;
         if(i >= model->item_count) break;
         const DesktopHomeItemInfo* info = desktop_settings_home_item(model->items[i]);
         if(!info) continue;
-        desktop_main_draw_row(canvas, &geom, row, i == model->selected, info->label);
+        desktop_main_draw_row(canvas, &geom, row, i == model->selected, info->label, small_font);
     }
     desktop_main_draw_scrollbar(canvas, &geom, model->scroll, model->item_count);
 

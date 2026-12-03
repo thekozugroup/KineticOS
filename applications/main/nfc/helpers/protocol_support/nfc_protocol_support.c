@@ -801,7 +801,8 @@ static void nfc_protocol_support_scene_emulate_kinetic_setup(NfcApp* instance) {
             temp_str, nfc_device_get_name(instance->nfc_device, NfcDeviceNameTypeShort));
         furi_string_replace_str(temp_str, "Mifare", "MIFARE");
         kinetic_status_set_detail(status, furi_string_get_cstr(temp_str));
-        kinetic_status_set_picker(status, true);
+        // Left/Right step between saved cards; the icon comes from each card's save.
+        kinetic_status_set_hint(status, "< > Card");
     } else {
         kinetic_status_set_text(status, "Unsaved");
         if(uid_only) {
@@ -825,6 +826,118 @@ static void nfc_protocol_support_scene_emulate_kinetic_setup(NfcApp* instance) {
     kinetic_status_set_input_callback(status, nfc_kinetic_status_input_callback, instance);
 
     furi_string_free(temp_str);
+}
+
+// KineticOS emulate screen: Left/Right step through saved cards, not just the icon.
+// The screen stays mounted; we stop the running listener, load the neighbouring
+// /ext/nfc/*.nfc, re-run the per-protocol emulate setup (which re-allocs the
+// listener for the new data), and re-render. Each card shows the icon saved with it.
+// Returns false if there is nothing to step to.
+static bool nfc_protocol_support_scene_emulate_kinetic_switch(
+    NfcApp* instance,
+    bool forward) {
+    if(furi_string_empty(instance->file_name)) return false;
+
+    // Collect saved card names the same way the Saved list does.
+    FuriString* names[KINETIC_LIST_MAX_ITEMS];
+    size_t count = 0;
+    char* fname = malloc(256);
+    FileInfo info;
+    File* dir = storage_file_alloc(instance->storage);
+
+    if(storage_dir_open(dir, NFC_APP_FOLDER)) {
+        while(count < KINETIC_LIST_MAX_ITEMS && storage_dir_read(dir, &info, fname, 256)) {
+            if(file_info_is_dir(&info) || fname[0] == '.') continue;
+            const size_t len = strlen(fname);
+            const size_t ext_len = strlen(NFC_APP_EXTENSION);
+            if(len <= ext_len || strcasecmp(fname + len - ext_len, NFC_APP_EXTENSION) != 0)
+                continue;
+            FuriString* card = furi_string_alloc_set(fname);
+            furi_string_left(card, furi_string_size(card) - ext_len);
+            size_t pos = count;
+            while(pos > 0 &&
+                  strcasecmp(furi_string_get_cstr(names[pos - 1]), furi_string_get_cstr(card)) > 0) {
+                names[pos] = names[pos - 1];
+                pos--;
+            }
+            names[pos] = card;
+            count++;
+        }
+    }
+    storage_dir_close(dir);
+    storage_file_free(dir);
+    free(fname);
+
+    if(count <= 1) {
+        for(size_t i = 0; i < count; i++) furi_string_free(names[i]);
+        return false;
+    }
+
+    // Find the current card, then step to its neighbour (wrapping).
+    long cur = -1;
+    for(size_t i = 0; i < count; i++) {
+        if(strcasecmp(furi_string_get_cstr(names[i]), furi_string_get_cstr(instance->file_name)) ==
+           0) {
+            cur = (long)i;
+            break;
+        }
+    }
+    if(cur < 0) {
+        for(size_t i = 0; i < count; i++) furi_string_free(names[i]);
+        return false;
+    }
+    const size_t next = forward ? (size_t)((cur + 1) % (long)count) :
+                                  (size_t)((cur + (long)count - 1) % (long)count);
+
+    FuriString* path = furi_string_alloc_printf(
+        "%s/%s%s", NFC_APP_FOLDER, furi_string_get_cstr(names[next]), NFC_APP_EXTENSION);
+    furi_string_free(names[next]);
+    for(size_t i = 0; i < count; i++)
+        if((size_t)i != next) furi_string_free(names[i]);
+
+    // Persist the icon that was showing on the card we are leaving.
+    const KineticCardIcon old_icon = kinetic_status_get_card_icon(instance->kinetic_status);
+    if(old_icon != nfc_kinetic_emulate_saved_icon) {
+        nfc_kinetic_icon_save(
+            instance->storage, furi_string_get_cstr(instance->file_name), old_icon);
+    }
+
+    // Stop first: the live listener emulates from the device data buffer that
+    // nfc_load_file() is about to overwrite.
+    nfc_listener_stop(instance->listener);
+    nfc_listener_free(instance->listener);
+    instance->listener = NULL;
+
+    // Emulate now shows this card; stock scenes (rename/delete/save) must act on it.
+    FuriString* old_path = furi_string_alloc_set(instance->file_path);
+    furi_string_set(instance->file_path, path);
+
+    bool loaded = nfc_load_file(instance, path, false);
+    if(!loaded) {
+        furi_string_free(path);
+        // Keep the screen alive on the card we had, rather than emulating nothing.
+        furi_string_set(instance->file_path, old_path);
+        if(!nfc_load_file(instance, old_path, false)) {
+            furi_string_free(old_path);
+            return false;
+        }
+        furi_string_free(old_path);
+        const NfcProtocol p = nfc_device_get_protocol(instance->nfc_device);
+        nfc_protocol_support[p]->scene_emulate.on_enter(instance);
+        return false;
+    }
+    furi_string_free(old_path);
+
+    // Re-run this protocol's emulate start (allocs a fresh listener on new data)
+    // and repaint the portrait screen with the new card and its saved icon.
+    const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
+    nfc_protocol_support[protocol]->scene_emulate.on_enter(instance);
+    nfc_protocol_support_scene_emulate_kinetic_setup(instance);
+    scene_manager_set_scene_state(
+        instance->scene_manager, NfcSceneEmulate, NfcSceneEmulateStateWidget);
+    kinetic_status_set_hint(instance->kinetic_status, "< > Card");
+    view_dispatcher_switch_to_view(instance->view_dispatcher, NfcViewKineticStatus);
+    return true;
 }
 
 static void nfc_protocol_support_scene_emulate_on_enter(NfcApp* instance) {
@@ -920,12 +1033,10 @@ static bool
             event.event == NfcCustomEventKineticLeft ||
             event.event == NfcCustomEventKineticRight) {
             if(!furi_string_empty(instance->file_name)) {
-                KineticCardIcon icon = kinetic_status_get_card_icon(status);
-                icon = (event.event == NfcCustomEventKineticRight) ?
-                           (KineticCardIcon)((icon + 1) % KineticCardIconCount) :
-                           (KineticCardIcon)((icon + KineticCardIconCount - 1) %
-                                             KineticCardIconCount);
-                kinetic_status_set_card_icon(status, icon);
+                // Step to the neighbouring saved card. The icon belongs to each card's
+                // save, so arrows never repaint it here.
+                nfc_protocol_support_scene_emulate_kinetic_switch(
+                    instance, event.event == NfcCustomEventKineticRight);
             }
             consumed = true;
         }
@@ -988,6 +1099,7 @@ static bool
 }
 
 static void nfc_protocol_support_scene_emulate_stop_listener(NfcApp* instance) {
+    if(!instance->listener) return;
     nfc_listener_stop(instance->listener);
 
     const NfcProtocol protocol = nfc_device_get_protocol(instance->nfc_device);
