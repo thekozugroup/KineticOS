@@ -5,22 +5,40 @@
 #include <stdio.h>
 #include <string.h>
 
-/* 64 x 128 portrait layout.
- *   0..14    status chip (full width, 15 px tall)
- *   18..110  content, 4 px side margin
- *   113      footer rule
- *   115..126 footer icons, 12 x 12: centre = what OK does, right = Back
- */
-#define SCREEN_W      64
-#define CHIP_H        15
-#define CHIP_PAD      8
-#define MARGIN        4
-#define CONTENT_W     (SCREEN_W - 2 * MARGIN)
-#define ROW_H         12
-#define FOOTER_RULE_Y 113
-#define ICON_Y        115
-#define ICON_CENTER_X 26
-#define ICON_RIGHT_X  48
+/* The menu follows documentation/UI-Kit.md: square status chip, five list
+ * rows with an icon and a short noun label, one inverted focused row, and the
+ * footer action slots. The wide layout is the same model on 128 x 64: two
+ * columns of rows, chip across the top, one hint line. */
+
+/* Portrait geometry (64 x 128). */
+#define PORTRAIT_W      64
+#define PORTRAIT_CHIP_H 15
+#define PORTRAIT_ROW_W  60
+#define PORTRAIT_ROW_H  14
+#define PORTRAIT_ROW_X  2
+#define PORTRAIT_ROW_Y  19
+#define PORTRAIT_ROW_PITCH 15
+#define PORTRAIT_ICON_X 4
+#define PORTRAIT_LABEL_X 19
+#define PORTRAIT_VALUE_X 60
+#define PORTRAIT_FOOTER_RULE_Y 112
+#define PORTRAIT_ICON_Y 116
+#define PORTRAIT_ICON_CENTER_X 26
+#define PORTRAIT_ICON_RIGHT_X 49
+
+/* Wide geometry (128 x 64). */
+#define WIDE_W           128
+#define WIDE_CHIP_H      15
+#define WIDE_ROW_W       62
+#define WIDE_ROW_H       14
+#define WIDE_COL1_X      2
+#define WIDE_COL2_X      64
+#define WIDE_ROW_Y       17
+#define WIDE_ROW_PITCH   15
+#define WIDE_ICON_X      4
+#define WIDE_LABEL_X     19
+#define WIDE_VALUE_X     60
+#define WIDE_HINT_Y      54
 
 typedef struct {
     BleSpamApp* app;
@@ -33,11 +51,63 @@ typedef enum {
     IconPlay,
     IconStop,
     IconBack,
-} FooterIcon;
+    IconNames,
+    IconDevice,
+    IconFlood,
+    IconInterval,
+    IconTarget,
+} RowIcon;
 
 /* ---- drawing helpers ---- */
 
-static void draw_icon(Canvas* canvas, int32_t x, int32_t y, FooterIcon icon) {
+/* 12 px one-bit glyphs on the UI-Kit grid. An icon in a row names the row;
+ * an icon in the footer names the action. */
+static void draw_row_icon(Canvas* canvas, int32_t x, int32_t y, RowIcon icon) {
+    switch(icon) {
+    case IconNames:
+        /* Three stacked bars: a stream of names. */
+        for(int32_t i = 0; i < 3; i++) {
+            canvas_draw_box(canvas, x, y + 1 + i * 4, 10, 2);
+        }
+        break;
+    case IconDevice:
+        /* Phone with a signal arc: a Bluetooth device. */
+        canvas_draw_rframe(canvas, x, y + 1, 7, 10, 2);
+        canvas_draw_line(canvas, x + 2, y + 10, x + 4, y + 10);
+        canvas_draw_line(canvas, x + 8, y + 2, x + 8, y + 7);
+        canvas_draw_line(canvas, x + 10, y + 3, x + 10, y + 6);
+        break;
+    case IconFlood:
+        /* Broadcast: dot with two arcs above. */
+        canvas_draw_box(canvas, x + 4, y + 8, 2, 2);
+        canvas_draw_line(canvas, x + 1, y + 5, x + 9, y + 5);
+        canvas_draw_line(canvas, x + 1, y + 4, x + 1, y + 5);
+        canvas_draw_line(canvas, x + 9, y + 4, x + 9, y + 5);
+        canvas_draw_line(canvas, x + 3, y + 2, x + 7, y + 2);
+        canvas_draw_line(canvas, x + 3, y + 1, x + 3, y + 2);
+        canvas_draw_line(canvas, x + 7, y + 1, x + 7, y + 2);
+        break;
+    case IconInterval:
+        /* Clock face with hands. */
+        canvas_draw_circle(canvas, x + 5, y + 6, 5);
+        canvas_draw_line(canvas, x + 5, y + 6, x + 5, y + 3);
+        canvas_draw_line(canvas, x + 5, y + 6, x + 7, y + 7);
+        break;
+    case IconTarget:
+        /* Crosshair. */
+        canvas_draw_circle(canvas, x + 5, y + 6, 5);
+        canvas_draw_line(canvas, x + 5, y + 0, x + 5, y + 3);
+        canvas_draw_line(canvas, x + 5, y + 9, x + 5, y + 12);
+        canvas_draw_line(canvas, x + 0, y + 6, x + 3, y + 6);
+        canvas_draw_line(canvas, x + 7, y + 6, x + 10, y + 6);
+        break;
+    default:
+        break;
+    }
+}
+
+/* Footer glyphs, same 12 px grid. */
+static void draw_footer_icon(Canvas* canvas, int32_t x, int32_t y, RowIcon icon) {
     switch(icon) {
     case IconOpen:
         canvas_draw_box(canvas, x + 1, y + 5, 9, 2);
@@ -55,11 +125,6 @@ static void draw_icon(Canvas* canvas, int32_t x, int32_t y, FooterIcon icon) {
             canvas_draw_line(canvas, x + 6, y + 11 - d, x + 9, y + 8 - d);
         }
         break;
-    case IconPlay:
-        for(int32_t i = 0; i < 6; i++) {
-            canvas_draw_line(canvas, x + 3 + i, y + 1 + i, x + 3 + i, y + 10 - i);
-        }
-        break;
     case IconStop:
         canvas_draw_box(canvas, x + 2, y + 2, 8, 8);
         break;
@@ -73,7 +138,6 @@ static void draw_icon(Canvas* canvas, int32_t x, int32_t y, FooterIcon icon) {
         canvas_draw_line(canvas, x + 10, y + 8, x + 9, y + 9);
         canvas_draw_line(canvas, x + 9, y + 9, x + 3, y + 9);
         break;
-    case IconNone:
     default:
         break;
     }
@@ -90,27 +154,26 @@ static void fit_text(Canvas* canvas, char* text, size_t max_w) {
     }
 }
 
-static void draw_chip(Canvas* canvas, const char* text) {
+/* Status chip: square corners, filled black while the app is on. */
+static void draw_chip(Canvas* canvas, int32_t width, int32_t height, const char* text, bool on) {
     char buf[20];
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 0, 0, SCREEN_W, CHIP_H);
-    canvas_set_color(canvas, ColorWhite);
+    if(on) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, 0, 0, width, height);
+        canvas_set_color(canvas, ColorWhite);
+    } else {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_rframe(canvas, 0, 0, width, height, 2);
+    }
     canvas_set_font(canvas, FontSecondary);
     strlcpy(buf, text, sizeof(buf));
-    fit_text(canvas, buf, SCREEN_W - 2 * CHIP_PAD);
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, CHIP_H / 2, AlignCenter, AlignCenter, buf);
+    fit_text(canvas, buf, (size_t)(width - 2 * 8));
+    canvas_draw_str_aligned(canvas, width / 2, height / 2, AlignCenter, AlignCenter, buf);
     canvas_set_color(canvas, ColorBlack);
 }
 
-static void draw_footer(Canvas* canvas, FooterIcon center) {
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, MARGIN, FOOTER_RULE_Y, SCREEN_W - MARGIN - 1, FOOTER_RULE_Y);
-    draw_icon(canvas, ICON_CENTER_X, ICON_Y, center);
-    draw_icon(canvas, ICON_RIGHT_X, ICON_Y, IconBack);
-}
-
-/* Word-wraps `text` into CONTENT_W, left aligned. '\n' starts a new paragraph.
- * Returns the y of the next free baseline. */
+/* Word-wraps `text` into the portrait content column, left aligned.
+ * '\n' starts a new paragraph. Returns the y of the next free baseline. */
 static int32_t draw_wrapped(Canvas* canvas, int32_t y, const char* text) {
     char line[32];
     char trial[32];
@@ -121,7 +184,7 @@ static int32_t draw_wrapped(Canvas* canvas, int32_t y, const char* text) {
             p++;
         if(*p == '\0' || *p == '\n') {
             if(line[0]) {
-                canvas_draw_str(canvas, MARGIN, y, line);
+                canvas_draw_str(canvas, 4, y, line);
                 y += 10;
                 line[0] = '\0';
             }
@@ -140,12 +203,12 @@ static int32_t draw_wrapped(Canvas* canvas, int32_t y, const char* text) {
             if(gap) trial[line_len] = ' ';
             memcpy(trial + line_len + gap, p, take);
             trial[line_len + gap + take] = '\0';
-            fits = !line_len || canvas_string_width(canvas, trial) <= CONTENT_W;
+            fits = !line_len || canvas_string_width(canvas, trial) <= 56;
         }
         if(fits) {
             memcpy(line, trial, line_len + gap + take + 1);
         } else {
-            canvas_draw_str(canvas, MARGIN, y, line);
+            canvas_draw_str(canvas, 4, y, line);
             y += 10;
             memcpy(line, p, take);
             line[take] = '\0';
@@ -155,24 +218,43 @@ static int32_t draw_wrapped(Canvas* canvas, int32_t y, const char* text) {
     return y;
 }
 
-static void draw_row(
+/* One list row per UI-Kit: 60 x 14, icon at x 4, label at x 19, the value
+ * right-aligned when the row has one. The focused row is filled with the
+ * icon, label and value inverted. The value is truncated to stay clear of
+ * the label; the labels are short nouns by construction. */
+static void draw_menu_row(
     Canvas* canvas,
+    int32_t x,
     int32_t y,
+    int32_t row_w,
     bool selected,
+    RowIcon icon,
     const char* label,
     const char* value) {
-    char buf[24];
     canvas_set_color(canvas, ColorBlack);
     if(selected) {
-        canvas_draw_box(canvas, 1, y, SCREEN_W - 2, ROW_H - 1);
+        canvas_draw_rbox(canvas, x, y, row_w, 14, 4);
         canvas_set_color(canvas, ColorWhite);
     }
-    size_t value_w = value ? canvas_string_width(canvas, value) : 0;
-    strlcpy(buf, label, sizeof(buf));
-    fit_text(canvas, buf, (size_t)(SCREEN_W - 2 * MARGIN) - (value_w ? value_w + 3 : 0));
-    canvas_draw_str(canvas, MARGIN, y + 9, buf);
+
+    draw_row_icon(canvas, x + 2, y + 1, icon);
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str(canvas, x + 17, y + 10, label);
+
     if(value) {
-        canvas_draw_str_aligned(canvas, SCREEN_W - MARGIN, y + 9, AlignRight, AlignBottom, value);
+        /* Keep the value inside the row and clear of the label. */
+        char buf[12];
+        strlcpy(buf, value, sizeof(buf));
+        int32_t label_end = x + 17 + (int32_t)canvas_string_width(canvas, label) + 2;
+        int32_t value_right = x + row_w - 1;
+        int32_t max_value_w = value_right - label_end;
+        if(max_value_w > 0) {
+            while(strlen(buf) > 1 && canvas_string_width(canvas, buf) > max_value_w) {
+                buf[strlen(buf) - 1] = '\0';
+            }
+            canvas_draw_str_aligned(canvas, value_right, y + 10, AlignRight, AlignBottom, buf);
+        }
     }
     canvas_set_color(canvas, ColorBlack);
 }
@@ -182,91 +264,159 @@ static void draw_name(Canvas* canvas, int32_t y_top, const char* name) {
     char first[BLE_SPAM_NAME_MAX + 1];
     char second[BLE_SPAM_NAME_MAX + 1];
     canvas_set_font(canvas, FontSecondary);
-    if(canvas_string_width(canvas, name) <= CONTENT_W) {
-        canvas_draw_str_aligned(canvas, SCREEN_W / 2, y_top + 10, AlignCenter, AlignCenter, name);
+    if(canvas_string_width(canvas, name) <= 56) {
+        canvas_draw_str_aligned(canvas, 32, y_top + 10, AlignCenter, AlignCenter, name);
         return;
     }
     size_t len = strlen(name);
     size_t split = len;
     strlcpy(first, name, sizeof(first));
-    while(split > 1 && canvas_string_width(canvas, first) > CONTENT_W) {
+    while(split > 1 && canvas_string_width(canvas, first) > 56) {
         split--;
         first[split] = '\0';
     }
     strlcpy(second, name + split, sizeof(second));
-    fit_text(canvas, second, CONTENT_W);
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, y_top + 5, AlignCenter, AlignCenter, first);
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, y_top + 15, AlignCenter, AlignCenter, second);
+    fit_text(canvas, second, 56);
+    canvas_draw_str_aligned(canvas, 32, y_top + 5, AlignCenter, AlignCenter, first);
+    canvas_draw_str_aligned(canvas, 32, y_top + 15, AlignCenter, AlignCenter, second);
+}
+
+static void status_chip_text(const BleSpamApp* app, char* chip, size_t size) {
+    if(app->active) {
+        uint32_t left = ble_spam_app_remaining_s(app);
+        snprintf(chip, size, "ON %lu:%02lu", left / 60, left % 60);
+    } else if(app->radio_error) {
+        strlcpy(chip, "No radio", size);
+    } else {
+        strlcpy(chip, "OFF", size);
+    }
 }
 
 /* ---- screens ---- */
 
 static void draw_intro(Canvas* canvas) {
-    draw_chip(canvas, "BLE Spam");
+    draw_chip(canvas, 64, 15, "BLE Spam", false);
     canvas_set_font(canvas, FontSecondary);
     draw_wrapped(
         canvas,
         28,
         "Floods Bluetooth popups: Apple, Android, Samsung, Windows, and toys.\n\nKeep sessions short.");
-    draw_footer(canvas, IconOpen);
+    canvas_draw_line(canvas, 4, 112, 59, 112);
+    draw_footer_icon(canvas, 26, 116, IconOpen);
+    draw_footer_icon(canvas, 49, 116, IconBack);
 }
 
-static void draw_menu(Canvas* canvas, const BleSpamApp* app) {
-    char chip[16];
+/* The five rows, shared by both orientations. Rows 3 and 4 are steppers and
+ * carry their current value on the right. */
+static const RowIcon menu_icons[BleSpamModeCount + 2] = {
+    IconNames,
+    IconDevice,
+    IconFlood,
+    IconInterval,
+    IconTarget,
+};
 
-    if(app->active) {
-        uint32_t left = ble_spam_app_remaining_s(app);
-        snprintf(chip, sizeof(chip), "ON %lu:%02lu", left / 60, left % 60);
-    } else if(app->radio_error) {
-        strlcpy(chip, "No radio", sizeof(chip));
-    } else {
-        strlcpy(chip, "OFF", sizeof(chip));
-    }
-    draw_chip(canvas, chip);
+static void draw_menu_portrait(Canvas* canvas, const BleSpamApp* app) {
+    char chip[16];
+    status_chip_text(app, chip, sizeof(chip));
+    draw_chip(canvas, 64, 15, chip, app->active);
 
     if(app->active) {
         const char* name = (app->active_mode == BleSpamModeHid) ?
                                "Kinetic Test" :
                                ble_spam_names[app->name_idx];
         draw_name(canvas, 18, name);
-        canvas_draw_line(canvas, MARGIN, 40, SCREEN_W - MARGIN - 1, 40);
+        canvas_draw_line(canvas, 4, 40, 59, 40);
         canvas_set_font(canvas, FontSecondary);
         draw_wrapped(canvas, 52, "Any key stops.\nAuto-off 3 min.");
-        draw_footer(canvas, IconStop);
+        canvas_draw_line(canvas, 4, 112, 59, 112);
+        draw_footer_icon(canvas, 26, 116, IconStop);
+        draw_footer_icon(canvas, 49, 116, IconBack);
         return;
     }
 
-    canvas_set_font(canvas, FontSecondary);
-    const char* labels[5] = {
-        ble_spam_mode_label[BleSpamModeNames],
-        ble_spam_mode_label[BleSpamModeHid],
-        ble_spam_mode_label[BleSpamModeFlood],
-        "Every",
-        "Target",
-    };
     const char* interval = ble_spam_interval_label[app->settings.interval_idx];
     const char* target = ble_spam_target_label[app->settings.target_idx];
-    const char* values[5] = {NULL, NULL, NULL, interval, target};
-    for(uint8_t i = 0; i < 5; i++) {
-        draw_row(canvas, 22 + ROW_H * i, i == app->menu_cursor, labels[i], values[i]);
+    const char* values[BleSpamModeCount + 2] = {NULL, NULL, NULL, interval, target};
+
+    for(uint8_t i = 0; i < BleSpamModeCount + 2; i++) {
+        draw_menu_row(
+            canvas,
+            2,
+            19 + (int32_t)i * 15,
+            60,
+            i == app->menu_cursor,
+            menu_icons[i],
+            ble_spam_row_label[i],
+            values[i]);
     }
 
-    FooterIcon icon = IconOpen;
-    if(app->menu_cursor == 3 || app->menu_cursor == 4) icon = IconChange;
-    draw_footer(canvas, icon);
+    RowIcon action = app->menu_cursor >= 3 ? IconChange : IconOpen;
+    canvas_draw_line(canvas, 4, 112, 59, 112);
+    draw_footer_icon(canvas, 26, 116, action);
+    draw_footer_icon(canvas, 49, 116, IconBack);
+}
+
+static void draw_menu_wide(Canvas* canvas, const BleSpamApp* app) {
+    char chip[16];
+    status_chip_text(app, chip, sizeof(chip));
+    draw_chip(canvas, 128, 15, chip, app->active);
+
+    if(app->active) {
+        const char* name = (app->active_mode == BleSpamModeHid) ?
+                               "Kinetic Test" :
+                               ble_spam_names[app->name_idx];
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(canvas, 64, 34, AlignCenter, AlignCenter, name);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 64, 50, AlignCenter, AlignCenter, "Any key stops.");
+        return;
+    }
+
+    const char* interval = ble_spam_interval_label[app->settings.interval_idx];
+    const char* target = ble_spam_target_label[app->settings.target_idx];
+    const char* values[BleSpamModeCount + 2] = {NULL, NULL, NULL, interval, target};
+
+    /* Five rows in two columns: three on the left, two on the right. The
+     * label stays clear of the value; the value sits at the row's right. */
+    for(uint8_t i = 0; i < BleSpamModeCount + 2; i++) {
+        const bool left_col = i < 3;
+        const int32_t col_x = left_col ? WIDE_COL1_X : WIDE_COL2_X;
+        const int32_t row = left_col ? (int32_t)i : (int32_t)(i - 3);
+        draw_menu_row(
+            canvas,
+            col_x,
+            WIDE_ROW_Y + row * WIDE_ROW_PITCH,
+            WIDE_ROW_W,
+            i == app->menu_cursor,
+            menu_icons[i],
+            ble_spam_row_label[i],
+            values[i]);
+    }
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 64, WIDE_HINT_Y, AlignCenter, AlignTop, "OK selects. Left/Right changes.");
+}
+
+static bool ble_spam_is_wide(const Canvas* canvas) {
+    return canvas_width(canvas) > canvas_height(canvas);
 }
 
 static void ble_spam_view_draw(Canvas* canvas, void* model) {
     const BleSpamViewModel* view_model = model;
     const BleSpamApp* app = view_model->app;
     canvas_clear(canvas);
+    if(ble_spam_is_wide(canvas)) {
+        draw_menu_wide(canvas, app);
+        return;
+    }
     switch(app->screen) {
     case BleSpamScreenIntro:
         draw_intro(canvas);
         break;
     case BleSpamScreenMenu:
     default:
-        draw_menu(canvas, app);
+        draw_menu_portrait(canvas, app);
         break;
     }
 }
@@ -303,7 +453,8 @@ static bool ble_spam_handle_input(BleSpamApp* app, const InputEvent* event, bool
 
     case BleSpamScreenMenu:
         if(move && (event->key == InputKeyUp || event->key == InputKeyDown)) {
-            app->menu_cursor = step(app->menu_cursor, 5, event->key == InputKeyDown);
+            app->menu_cursor =
+                step(app->menu_cursor, BleSpamModeCount + 2, event->key == InputKeyDown);
             return true;
         }
         if(press && event->key == InputKeyOk) {
@@ -372,6 +523,7 @@ View* ble_spam_view_alloc(BleSpamApp* app) {
     view_allocate_model(view, ViewModelTypeLocking, sizeof(BleSpamViewModel));
     with_view_model(view, BleSpamViewModel * model, { model->app = app; }, false);
     view_set_context(view, app);
+    view_set_adaptive(view, true);
     view_set_orientation(view, ViewOrientationVertical);
     view_set_draw_callback(view, ble_spam_view_draw);
     view_set_input_callback(view, ble_spam_view_input);

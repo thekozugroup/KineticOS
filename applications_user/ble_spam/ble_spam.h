@@ -94,6 +94,9 @@ extern const char* const ble_spam_names[BLE_SPAM_NAME_COUNT];
 extern const char* const ble_spam_mode_label[BleSpamModeCount];
 extern const char* const ble_spam_target_label[BleSpamFloodCount];
 
+/* Short labels that always fit the 64 px portrait column, even beside a value. */
+extern const char* const ble_spam_row_label[BleSpamModeCount + 2];
+
 /* Start spinning in `mode`. Call with the view model locked. */
 void ble_spam_app_start(BleSpamApp* app, BleSpamMode mode);
 void ble_spam_app_stop(BleSpamApp* app);
