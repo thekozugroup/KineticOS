@@ -7,30 +7,35 @@
 #include <gui/canvas.h>
 #include <stdio.h>
 
-/* 64 x 128 portrait layout, following documentation/UI-Kit.md.
- *   Header   0..15    FontPrimary title at x = 4, top y = 4; rule at y = 15, x = 4..59
- *   Content  16..111  status chip at y = 20 (15 px), big numerals from y = 39
- *   Footer   112..127 12 px slots at y = 116: left x = 4 (mode position),
- *                     center x = 26 (OK action), right x = 49 (Back)
+/* Layout follows documentation/UI-Kit.md and is computed from the real canvas.
+ *
+ * Portrait 64 x 128, one column (the app's orientation):
+ *   Header   0..15    FontPrimary title at x = 4, top y = 4; rule at y = 15
+ *   Content  16..100  status chip at y = 20 (15 px), big numerals from y = 39
+ *   Hint     101      one line of body text (stopwatch gestures)
+ *   Footer   116..127 12 px slots: mode position at left margin, OK icon at
+ *                     centre, Back icon at right margin
+ *
+ * Landscape 128 x 64, two columns:
+ *   Left column (centre x = 32): status chip and big numerals from y = 18
+ *   Right column (centre x = 96): seconds and date, or laps, from y = 18
+ *   Footer and hint sit on the bottom edge as in portrait.
  */
-#define SCREEN_W        64
-#define MARGIN          4
-#define CONTENT_W       (SCREEN_W - 2 * MARGIN)
-#define TITLE_Y         4
-#define RULE_Y          15
-#define CHIP_Y          20
-#define CHIP_H          15
-#define CHIP_PAD        8
-#define CHIP_TEXT_BASE  11 /* Baseline inside the chip: 4 px clear above and below. */
-#define BIG_Y           39 /* Chip bottom + 4 px gap. */
-#define BIG_H           15 /* FontBigNumbers glyph height. */
-#define GAP             4
-#define BODY_PITCH      12 /* FontSecondary line + 4 px gap. */
-#define HINT_Y          101
-#define FOOTER_Y        116
-#define ICON_LEFT_X     4
-#define ICON_CENTER_X   26
-#define ICON_RIGHT_X    49
+#define MARGIN             4
+#define TITLE_Y            4
+#define RULE_Y             15
+#define CHIP_Y             20 /* Portrait chip top. */
+#define LAND_TOP_Y         18 /* Landscape chip and right column top. */
+#define CHIP_H             15
+#define CHIP_PAD           8
+#define CHIP_TEXT_BASE     11 /* Baseline inside the chip: 4 px clear above and below. */
+#define GAP                4
+#define BIG_H              15 /* FontBigNumbers glyph height. */
+#define BODY_PITCH         12 /* FontSecondary line + 4 px gap. */
+#define FOOTER_H           12 /* Footer slot height. */
+#define ICON_W             11 /* Footer icon width (Back arrow). */
+#define HINT_GAP_PORTRAIT  15 /* Hint top sits this far above the footer. */
+#define HINT_GAP_LANDSCAPE 10
 
 typedef enum {
     IconNone,
@@ -40,35 +45,78 @@ typedef enum {
     IconBack,
 } FooterIcon;
 
+typedef struct {
+    int32_t width;
+    bool split; /* Landscape: two columns side by side. */
+    int32_t footer_y;
+    int32_t hint_y;
+    int32_t chip_y;
+    int32_t side_y; /* Top of the right column (landscape only). */
+    int32_t main_cx; /* Centre of the chip and the big numerals. */
+    int32_t main_w; /* Usable width of the main column. */
+    int32_t side_cx; /* Centre of the right column; equals main_cx in portrait. */
+    int32_t side_w; /* Usable width of the right column. */
+} KineticClockLayout;
+
 static const char* const weekday_names[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 static const char* const month_names[12] =
     {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
+/* ---- layout ---- */
+
+static KineticClockLayout kinetic_clock_layout(const Canvas* canvas) {
+    KineticClockLayout l;
+    l.width = canvas_width(canvas);
+    const int32_t height = canvas_height(canvas);
+    l.split = l.width > height;
+    l.footer_y = height - FOOTER_H;
+
+    if(l.split) {
+        l.main_cx = l.width / 4;
+        l.side_cx = (l.width * 3) / 4;
+        l.main_w = l.width / 2 - 2 * MARGIN;
+        l.side_w = l.main_w;
+        l.chip_y = LAND_TOP_Y;
+        l.side_y = LAND_TOP_Y;
+        l.hint_y = l.footer_y - HINT_GAP_LANDSCAPE;
+    } else {
+        l.main_cx = l.width / 2;
+        l.side_cx = l.main_cx;
+        l.main_w = l.width - 2 * MARGIN;
+        l.side_w = l.main_w;
+        l.chip_y = CHIP_Y;
+        l.side_y = CHIP_Y;
+        l.hint_y = l.footer_y - HINT_GAP_PORTRAIT;
+    }
+    return l;
+}
+
 /* ---- shared pieces ---- */
 
-static void draw_header(Canvas* canvas, const char* title) {
+static void draw_header(Canvas* canvas, const KineticClockLayout* l, const char* title) {
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, MARGIN, TITLE_Y, AlignLeft, AlignTop, title);
-    canvas_draw_line(canvas, MARGIN, RULE_Y, SCREEN_W - MARGIN - 1, RULE_Y);
+    canvas_draw_line(canvas, MARGIN, RULE_Y, l->width - MARGIN - 1, RULE_Y);
 }
 
-/* Square status chip, centered in the content column. Filled = active. */
-static void draw_chip(Canvas* canvas, const char* label, bool filled) {
+/* Square status chip, centred in the main column. Filled = active. */
+static void draw_chip(Canvas* canvas, const KineticClockLayout* l, const char* label, bool filled) {
     canvas_set_font(canvas, FontSecondary);
     int32_t width = (int32_t)canvas_string_width(canvas, label) + 2 * CHIP_PAD;
-    if(width > CONTENT_W) width = CONTENT_W;
-    int32_t x = (SCREEN_W - width) / 2;
+    if(width > l->main_w) width = l->main_w;
+    const int32_t x = (2 * l->main_cx - width) / 2;
+    const int32_t y = l->chip_y;
 
     canvas_set_color(canvas, ColorBlack);
     if(filled) {
-        canvas_draw_box(canvas, x, CHIP_Y, (size_t)width, CHIP_H);
+        canvas_draw_box(canvas, x, y, (size_t)width, CHIP_H);
         canvas_set_color(canvas, ColorWhite);
     } else {
-        canvas_draw_frame(canvas, x, CHIP_Y, (size_t)width, CHIP_H);
+        canvas_draw_frame(canvas, x, y, (size_t)width, CHIP_H);
     }
     canvas_draw_str_aligned(
-        canvas, x + width / 2, CHIP_Y + CHIP_TEXT_BASE, AlignCenter, AlignBottom, label);
+        canvas, x + width / 2, y + CHIP_TEXT_BASE, AlignCenter, AlignBottom, label);
     canvas_set_color(canvas, ColorBlack);
 }
 
@@ -108,7 +156,11 @@ static void draw_icon(Canvas* canvas, int32_t x, int32_t y, FooterIcon icon) {
     }
 }
 
-static void draw_footer(Canvas* canvas, KineticClockMode mode, FooterIcon center) {
+static void draw_footer(
+    Canvas* canvas,
+    const KineticClockLayout* l,
+    KineticClockMode mode,
+    FooterIcon center) {
     char position[8];
     snprintf(
         position,
@@ -116,54 +168,61 @@ static void draw_footer(Canvas* canvas, KineticClockMode mode, FooterIcon center
         "%u/%u",
         (unsigned)((mode % KineticClockModeCount) + 1),
         (unsigned)KineticClockModeCount);
+
+    const int32_t left_x = MARGIN;
+    const int32_t right_x = l->width - MARGIN - ICON_W;
+    const int32_t center_x = (left_x + right_x) / 2;
+
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, ICON_LEFT_X, FOOTER_Y + 2, AlignLeft, AlignTop, position);
-    draw_icon(canvas, ICON_CENTER_X, FOOTER_Y, center);
-    draw_icon(canvas, ICON_RIGHT_X, FOOTER_Y, IconBack);
+    canvas_draw_str_aligned(canvas, left_x, l->footer_y + 2, AlignLeft, AlignTop, position);
+    draw_icon(canvas, center_x, l->footer_y, center);
+    draw_icon(canvas, right_x, l->footer_y, IconBack);
 }
 
 /* One line of body text above the footer, for gestures without an icon. */
-static void draw_hint(Canvas* canvas, const char* hint) {
+static void draw_hint(Canvas* canvas, const KineticClockLayout* l, const char* hint) {
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, HINT_Y, AlignCenter, AlignTop, hint);
+    canvas_draw_str_aligned(canvas, l->side_cx, l->hint_y, AlignCenter, AlignTop, hint);
 }
 
-/* Draws two big-number groups as "a:b" on one line when it fits the 56 px
- * column, otherwise stacks `a` above `b` (UI Kit rule for wide times).
+/* Draws two big-number groups as "a:b" on one line when it fits the column,
+ * otherwise stacks `a` above `b` (UI Kit rule for wide times).
  * `inline_small`, when set, is drawn in FontSecondary on b's baseline.
- * Returns the top y of the next free row. */
+ * `y` is the top of the first line. Returns the top y of the next free row. */
 static int32_t draw_big_pair(
     Canvas* canvas,
+    int32_t cx,
+    int32_t col_w,
+    int32_t y,
     const char* a,
     const char* b,
     const char* inline_small) {
     char joined[16];
     snprintf(joined, sizeof(joined), "%s:%s", a, b);
+    const int32_t second_y = y + BIG_H + GAP;
 
     canvas_set_font(canvas, FontBigNumbers);
-    if(canvas_string_width(canvas, joined) <= CONTENT_W && !inline_small) {
-        canvas_draw_str_aligned(canvas, SCREEN_W / 2, BIG_Y, AlignCenter, AlignTop, joined);
-        return BIG_Y + BIG_H + GAP;
+    if((int32_t)canvas_string_width(canvas, joined) <= col_w && !inline_small) {
+        canvas_draw_str_aligned(canvas, cx, y, AlignCenter, AlignTop, joined);
+        return second_y;
     }
-    if(canvas_string_width(canvas, joined) <= CONTENT_W) {
+    if((int32_t)canvas_string_width(canvas, joined) <= col_w) {
         /* Fits, but the small part goes beneath, so it never crowds the line. */
-        canvas_draw_str_aligned(canvas, SCREEN_W / 2, BIG_Y, AlignCenter, AlignTop, joined);
+        canvas_draw_str_aligned(canvas, cx, y, AlignCenter, AlignTop, joined);
         canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(
-            canvas, SCREEN_W / 2, BIG_Y + BIG_H + GAP, AlignCenter, AlignTop, inline_small);
-        return BIG_Y + BIG_H + GAP + BODY_PITCH;
+        canvas_draw_str_aligned(canvas, cx, second_y, AlignCenter, AlignTop, inline_small);
+        return second_y + BODY_PITCH;
     }
 
-    const int32_t second_y = BIG_Y + BIG_H + GAP;
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, BIG_Y, AlignCenter, AlignTop, a);
+    canvas_draw_str_aligned(canvas, cx, y, AlignCenter, AlignTop, a);
     if(!inline_small) {
-        canvas_draw_str_aligned(canvas, SCREEN_W / 2, second_y, AlignCenter, AlignTop, b);
+        canvas_draw_str_aligned(canvas, cx, second_y, AlignCenter, AlignTop, b);
     } else {
         int32_t b_w = canvas_string_width(canvas, b);
         canvas_set_font(canvas, FontSecondary);
         int32_t s_w = canvas_string_width(canvas, inline_small);
-        int32_t x = (SCREEN_W - (b_w + 1 + s_w)) / 2;
+        int32_t x = (2 * cx - (b_w + 1 + s_w)) / 2;
         canvas_set_font(canvas, FontBigNumbers);
         canvas_draw_str_aligned(canvas, x, second_y, AlignLeft, AlignTop, b);
         canvas_set_font(canvas, FontSecondary);
@@ -174,14 +233,17 @@ static int32_t draw_big_pair(
 
 /* ---- clock ---- */
 
-static void draw_clock(Canvas* canvas, const KineticClockState* state) {
+static void draw_clock(
+    Canvas* canvas,
+    const KineticClockLayout* l,
+    const KineticClockState* state) {
     DateTime now;
     furi_hal_rtc_get_datetime(&now);
     const LocaleTimeFormat format = kinetic_clock_time_format(state);
     const bool twelve = format == LocaleTimeFormat12h;
 
-    draw_header(canvas, "Clock");
-    draw_chip(canvas, twelve ? "12H" : "24H", state->format_override);
+    draw_header(canvas, l, "Clock");
+    draw_chip(canvas, l, twelve ? "12H" : "24H", state->format_override);
 
     char hours[4];
     char minutes[4];
@@ -193,7 +255,12 @@ static void draw_clock(Canvas* canvas, const KineticClockState* state) {
         snprintf(hours, sizeof(hours), "%02u", hour);
     }
     snprintf(minutes, sizeof(minutes), "%02u", (unsigned)(now.minute % 60));
-    int32_t y = draw_big_pair(canvas, hours, minutes, NULL);
+    int32_t y = draw_big_pair(
+        canvas, l->main_cx, l->main_w, l->chip_y + CHIP_H + GAP, hours, minutes, NULL);
+
+    /* Landscape: seconds and date go in the right column. Portrait: stacked below. */
+    const int32_t text_cx = l->split ? l->side_cx : l->main_cx;
+    if(l->split) y = l->side_y;
 
     char seconds[12];
     if(twelve) {
@@ -203,7 +270,7 @@ static void draw_clock(Canvas* canvas, const KineticClockState* state) {
         snprintf(seconds, sizeof(seconds), ":%02u", (unsigned)(now.second % 60));
     }
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, y, AlignCenter, AlignTop, seconds);
+    canvas_draw_str_aligned(canvas, text_cx, y, AlignCenter, AlignTop, seconds);
     y += BODY_PITCH;
 
     char date[16];
@@ -218,9 +285,9 @@ static void draw_clock(Canvas* canvas, const KineticClockState* state) {
     } else {
         snprintf(date, sizeof(date), "--");
     }
-    canvas_draw_str_aligned(canvas, SCREEN_W / 2, y, AlignCenter, AlignTop, date);
+    canvas_draw_str_aligned(canvas, text_cx, y, AlignCenter, AlignTop, date);
 
-    draw_footer(canvas, state->mode, IconToggle);
+    draw_footer(canvas, l, state->mode, IconToggle);
 }
 
 /* ---- stopwatch ---- */
@@ -238,24 +305,35 @@ static void format_lap(char* out, size_t size, uint32_t ms) {
     }
 }
 
-static void draw_lap_row(Canvas* canvas, int32_t y, uint32_t number, uint32_t ms) {
+static void draw_lap_row(
+    Canvas* canvas,
+    const KineticClockLayout* l,
+    int32_t y,
+    uint32_t number,
+    uint32_t ms) {
     char label[8];
     char value[16];
     snprintf(label, sizeof(label), "#%u", (unsigned)(number % 1000));
     format_lap(value, sizeof(value), ms);
+
+    const int32_t left = l->side_cx - l->side_w / 2;
+    const int32_t right = l->side_cx + l->side_w / 2;
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, MARGIN, y, AlignLeft, AlignTop, label);
-    canvas_draw_str_aligned(canvas, SCREEN_W - MARGIN, y, AlignRight, AlignTop, value);
+    canvas_draw_str_aligned(canvas, left, y, AlignLeft, AlignTop, label);
+    canvas_draw_str_aligned(canvas, right, y, AlignRight, AlignTop, value);
 }
 
-static void draw_stopwatch(Canvas* canvas, const KineticClockState* state) {
+static void draw_stopwatch(
+    Canvas* canvas,
+    const KineticClockLayout* l,
+    const KineticClockState* state) {
     const KineticStopwatch* stopwatch = &state->stopwatch;
     const uint32_t elapsed = kinetic_stopwatch_elapsed_ms(stopwatch);
     const bool fresh = !stopwatch->running && elapsed == 0 && stopwatch->lap_count == 0;
 
-    draw_header(canvas, "Stopwatch");
+    draw_header(canvas, l, "Stopwatch");
     draw_chip(
-        canvas, stopwatch->running ? "RUN" : (fresh ? "READY" : "PAUSED"), stopwatch->running);
+        canvas, l, stopwatch->running ? "RUN" : (fresh ? "READY" : "PAUSED"), stopwatch->running);
 
     unsigned tenths = (unsigned)((elapsed / 100) % 10);
     unsigned secs = (unsigned)((elapsed / 1000) % 60);
@@ -275,32 +353,35 @@ static void draw_stopwatch(Canvas* canvas, const KineticClockState* state) {
         snprintf(big_b, sizeof(big_b), "%02u", secs);
         snprintf(small, sizeof(small), ".%u", tenths);
     }
-    int32_t y = draw_big_pair(canvas, big_a, big_b, small);
+    int32_t y = draw_big_pair(
+        canvas, l->main_cx, l->main_w, l->chip_y + CHIP_H + GAP, big_a, big_b, small);
 
-    /* Last two laps, newest first, 4 px apart. */
+    /* Last two laps, newest first, one row pitch apart. Landscape: right column. */
+    int32_t lap_y = l->split ? l->side_y : y;
     uint32_t shown = stopwatch->lap_count < KINETIC_CLOCK_LAPS_SHOWN ? stopwatch->lap_count :
                                                                         KINETIC_CLOCK_LAPS_SHOWN;
     for(uint32_t i = 0; i < shown; i++) {
-        draw_lap_row(canvas, y, stopwatch->lap_count - i, stopwatch->laps_ms[i]);
-        y += BODY_PITCH;
+        draw_lap_row(canvas, l, lap_y, stopwatch->lap_count - i, stopwatch->laps_ms[i]);
+        lap_y += BODY_PITCH;
     }
 
     if(stopwatch->running) {
-        draw_hint(canvas, "Up Lap");
+        draw_hint(canvas, l, "Up Lap");
     } else if(!fresh) {
-        draw_hint(canvas, "Down Reset");
+        draw_hint(canvas, l, "Down Reset");
     }
 
-    draw_footer(canvas, state->mode, stopwatch->running ? IconPause : IconPlay);
+    draw_footer(canvas, l, state->mode, stopwatch->running ? IconPause : IconPlay);
 }
 
 /* ---- entry ---- */
 
 void kinetic_clock_draw(Canvas* canvas, const KineticClockState* state) {
+    const KineticClockLayout layout = kinetic_clock_layout(canvas);
     canvas_clear(canvas);
     if(state->mode == KineticClockModeStopwatch) {
-        draw_stopwatch(canvas, state);
+        draw_stopwatch(canvas, &layout, state);
     } else {
-        draw_clock(canvas, state);
+        draw_clock(canvas, &layout, state);
     }
 }

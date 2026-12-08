@@ -1,4 +1,5 @@
 #include "view_dispatcher_i.h"
+#include "kinetic_orientation.h"
 
 #define TAG "ViewDispatcher"
 
@@ -354,8 +355,13 @@ void view_dispatcher_set_current_view(ViewDispatcher* view_dispatcher, View* vie
     view_dispatcher->current_view = view;
     // Dispatch view enter event
     if(view_dispatcher->current_view) {
+        // Adaptive views follow the global wide flag; otherwise the stored orientation applies
+        ViewOrientation view_orientation = view->orientation;
+        if(view_is_adaptive(view) && kinetic_orientation_is_wide()) {
+            view_orientation = ViewOrientationHorizontal;
+        }
         ViewPortOrientation orientation =
-            view_dispatcher_view_port_orientation_table[view->orientation];
+            view_dispatcher_view_port_orientation_table[view_orientation];
         if(view_port_get_orientation(view_dispatcher->view_port) != orientation) {
             view_port_set_orientation(view_dispatcher->view_port, orientation);
             // we just rotated input keys, now it's time to sacrifice some input

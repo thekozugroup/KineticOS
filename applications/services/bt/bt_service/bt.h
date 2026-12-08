@@ -22,6 +22,20 @@ typedef enum {
 
 typedef void (*BtStatusChangedCallback)(BtStatus status, void* context);
 
+/** Called with each advertiser discovered while a BLE scan runs
+ * (furi_hal_bt_start_observation). The pointers are only valid during the
+ * call; copy anything you keep. */
+typedef void (*BtScanResultCallback)(
+    const uint8_t mac[6],
+    int8_t rssi,
+    const uint8_t* data,
+    uint8_t data_len,
+    void* context);
+
+/** Register the listener that receives scan results while the BLE scan is
+ * running. Pass NULL to remove it. Only one listener at a time. */
+void bt_set_scan_result_callback(Bt* bt, BtScanResultCallback callback, void* context);
+
 /** Change BLE Profile
  * @note Call of this function leads to 2nd core restart
  *

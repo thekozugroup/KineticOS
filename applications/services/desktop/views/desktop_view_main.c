@@ -3,6 +3,7 @@
 #include <assets_icons.h>
 #include <applications.h>
 #include <gui/elements.h>
+#include <gui/kinetic_orientation.h>
 #include <locale/locale.h>
 #include <storage/storage.h>
 #include <string.h>
@@ -223,6 +224,71 @@ static void desktop_main_saver_time(char* time, size_t size) {
     }
 }
 
+// Wide saver (128x64): the time is centred on the canvas and the label or card
+// message sits under it. canvas_width() reports the rotated size, so this one
+// drawer serves the wide launcher's saver page and the wide lock screen.
+static void desktop_main_draw_saver_wide(
+    Canvas* canvas,
+    const char* hint,
+    DesktopLockStyle style,
+    const char* message,
+    const char* time) {
+    const int32_t width = (int32_t)canvas_width(canvas);
+    const int32_t height = (int32_t)canvas_height(canvas);
+    const int32_t center_x = width / 2;
+
+    canvas_set_color(canvas, ColorBlack);
+
+    if(style == DesktopLockStyleDots) {
+        for(int32_t y = 4; y < height - 4; y += 4) {
+            for(int32_t x = 2 + (y % 8 ? 2 : 0); x < width - 2; x += 4) {
+                canvas_draw_dot(canvas, x, y);
+            }
+        }
+    }
+
+    if(style == DesktopLockStyleCard) {
+        canvas_draw_rframe(canvas, 4, 4, width - 8, height - 8, 6);
+    }
+
+    // Measure the time in its own font first: the label is placed from its width
+    canvas_set_font(canvas, FontBigNumbers);
+    const int32_t big_h = (int32_t)canvas_current_font_height(canvas);
+    const int32_t time_w = (int32_t)canvas_string_width(canvas, time);
+    int32_t time_y = (height - big_h) / 2;
+    if(style == DesktopLockStyleClock) {
+        // Time and label as one block, centred vertically
+        time_y = (height - (big_h + 4 + 8)) / 2;
+    } else if(style == DesktopLockStyleCard) {
+        time_y = 10;
+    }
+    canvas_draw_str_aligned(canvas, center_x, time_y, AlignCenter, AlignTop, time);
+
+    if(style == DesktopLockStyleClock) {
+        // Kinetic label left-aligned under the time block
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(
+            canvas, center_x - time_w / 2, time_y + big_h + 4, AlignLeft, AlignTop, "Kinetic");
+    } else if(style == DesktopLockStyleCard) {
+        canvas_set_font(canvas, FontSecondary);
+        if(message && message[0]) {
+            FuriString* text = furi_string_alloc_set(message);
+            elements_multiline_text_aligned(
+                canvas, center_x, time_y + big_h + 5, AlignCenter, AlignTop,
+                furi_string_get_cstr(text));
+            furi_string_free(text);
+        } else {
+            canvas_draw_str_aligned(
+                canvas, center_x, time_y + big_h + 6, AlignCenter, AlignTop, "No message yet");
+        }
+    }
+
+    if(hint) {
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, center_x, height - 6, AlignCenter, AlignBottom, hint);
+    }
+}
+
 void desktop_main_draw_saver(
     Canvas* canvas,
     const char* hint,
@@ -230,6 +296,12 @@ void desktop_main_draw_saver(
     const char* message) {
     char time[8];
     desktop_main_saver_time(time, sizeof(time));
+
+    // Portrait canvas is 64 px wide, the wide layout is 128 px
+    if(canvas_width(canvas) > 64) {
+        desktop_main_draw_saver_wide(canvas, hint, style, message, time);
+        return;
+    }
 
     canvas_set_color(canvas, ColorBlack);
 
@@ -769,6 +841,7 @@ void desktop_main_set_horizontal(DesktopMainView* main_view, bool horizontal) {
     furi_assert(main_view);
     if(main_view->horizontal == horizontal) return;
     main_view->horizontal = horizontal;
+    kinetic_orientation_set_wide(horizontal);
 
     DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
     model->page = DesktopLauncherPageHome;
@@ -787,6 +860,7 @@ void desktop_main_load_orientation(DesktopMainView* main_view) {
     furi_assert(main_view);
     const bool horizontal = desktop_main_orient_load();
     main_view->horizontal = horizontal;
+    kinetic_orientation_set_wide(horizontal);
     DesktopLauncherModel* model = view_get_model(main_view->launcher_view);
     model->horizontal = horizontal;
     view_commit_model(main_view->launcher_view, true);

@@ -41,6 +41,7 @@ typedef struct {
     FuriMessageQueue* command_queue;
     bool enable_adv;
     bool is_secure;
+    bool scanning;
     uint8_t negotiation_round;
 } Gap;
 
@@ -48,6 +49,8 @@ typedef enum {
     GapCommandAdvFast,
     GapCommandAdvLowPower,
     GapCommandAdvStop,
+    GapCommandScanStart,
+    GapCommandScanStop,
     GapCommandKillThread,
 } GapCommand;
 
@@ -198,6 +201,10 @@ BleEventFlowStatus ble_event_app_notification(void* pckt) {
                 aci_gap_slave_security_req(event->Connection_Handle);
             }
         } break;
+
+        case HCI_LE_ADVERTISING_REPORT_SUBEVT_CODE:
+            /* Handled by hci_le_advertising_report_event below. */
+            break;
 
         default:
             break;
@@ -524,6 +531,55 @@ void gap_stop_advertising(void) {
     furi_check(furi_mutex_release(gap->state_mutex) == FuriStatusOk);
 }
 
+/* Passive scan window: 300 ms interval, 30 ms window keeps the copro busy
+ * enough to see advertisers without starving the advertising path. Units are
+ * 0.625 ms per the HCI spec. */
+#define GAP_SCAN_INTERVAL_MS  (300)
+#define GAP_SCAN_WINDOW_MS    (30)
+#define GAP_MS_TO_SCAN_UNIT(x) ((uint16_t)((x) / 0.625))
+
+bool gap_start_observation(void) {
+    furi_check(gap);
+    furi_check(furi_mutex_acquire(gap->state_mutex, FuriWaitForever) == FuriStatusOk);
+    bool ok = false;
+    if(!gap->scanning) {
+        tBleStatus ret = hci_le_set_scan_parameters(
+            HCI_SCAN_TYPE_PASSIVE,
+            GAP_MS_TO_SCAN_UNIT(GAP_SCAN_INTERVAL_MS),
+            GAP_MS_TO_SCAN_UNIT(GAP_SCAN_WINDOW_MS),
+            HCI_OWN_ADDR_TYPE_PUBLIC,
+            HCI_SCAN_FILTER_NO);
+        if(ret == BLE_STATUS_SUCCESS) {
+            ret = hci_le_set_scan_enable(0x01, 0x00);
+        }
+        if(ret == BLE_STATUS_SUCCESS) {
+            gap->scanning = true;
+            ok = true;
+        } else {
+            FURI_LOG_E(TAG, "scan start failed %d", ret);
+        }
+    }
+    furi_check(furi_mutex_release(gap->state_mutex) == FuriStatusOk);
+    return ok;
+}
+
+bool gap_stop_observation(void) {
+    furi_check(gap);
+    furi_check(furi_mutex_acquire(gap->state_mutex, FuriWaitForever) == FuriStatusOk);
+    bool ok = false;
+    if(gap->scanning) {
+        tBleStatus ret = hci_le_set_scan_enable(0x00, 0x00);
+        if(ret == BLE_STATUS_SUCCESS) {
+            gap->scanning = false;
+            ok = true;
+        } else {
+            FURI_LOG_E(TAG, "scan stop failed %d", ret);
+        }
+    }
+    furi_check(furi_mutex_release(gap->state_mutex) == FuriStatusOk);
+    return ok;
+}
+
 static void gap_advetise_timer_callback(void* context) {
     UNUSED(context);
     GapCommand command = GapCommandAdvLowPower;
@@ -565,6 +621,7 @@ bool gap_init(
     // Set initial state
     gap->is_secure = false;
     gap->negotiation_round = 0;
+    gap->scanning = false;
 
     if(gap->config->mfg_data_len > 0) {
         // Offset by 2 for length + AD_TYPE_MANUFACTURER_SPECIFIC_DATA
@@ -659,4 +716,19 @@ void gap_emit_ble_beacon_status_event(bool active) {
     GapEvent event = {.type = active ? GapEventTypeBeaconStart : GapEventTypeBeaconStop};
     gap->on_event_cb(event, gap->context);
     FURI_LOG_I(TAG, "Beacon status event: %d", active);
+}
+
+/* Override the copro's weak advertising-report callback: forward each report
+ * to the app as a GapEventTypeScanResult event. The copro delivers one
+ * report per event (see ble_events.h). */
+void hci_le_advertising_report_event(uint8_t num_reports, const Advertising_Report_t* report) {
+    UNUSED(num_reports);
+    if(!gap || !report) return;
+    GapScanResult result = {0};
+    memcpy(result.address, report->Address, sizeof(result.address));
+    result.rssi = report->RSSI;
+    result.data_len = report->Length_Data;
+    result.data = report->Data;
+    GapEvent event = {.type = GapEventTypeScanResult, .data.scan_result = &result};
+    gap->on_event_cb(event, gap->context);
 }

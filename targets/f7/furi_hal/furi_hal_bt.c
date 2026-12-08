@@ -440,3 +440,11 @@ bool furi_hal_bt_extra_beacon_stop(void) {
 bool furi_hal_bt_extra_beacon_is_active(void) {
     return gap_extra_beacon_get_state() == GapExtraBeaconStateStarted;
 }
+
+bool furi_hal_bt_start_observation(void) {
+    return gap_start_observation();
+}
+
+bool furi_hal_bt_stop_observation(void) {
+    return gap_stop_observation();
+}

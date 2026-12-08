@@ -351,6 +351,13 @@ static bool bt_on_gap_event_callback(GapEvent event, void* context) {
         bt->beacon_active = false;
         do_update_status = true;
         ret = true;
+    } else if(event.type == GapEventTypeScanResult) {
+        const GapScanResult* result = event.data.scan_result;
+        if(result && bt->scan_result_cb) {
+            bt->scan_result_cb(result->address, result->rssi, result->data, result->data_len,
+                               bt->scan_result_ctx);
+        }
+        ret = true;
     }
 
     if(do_update_status) {

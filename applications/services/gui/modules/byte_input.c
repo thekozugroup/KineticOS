@@ -716,8 +716,9 @@ static void byte_input_reset_model_input_data(ByteInputModel* model) {
 ByteInput* byte_input_alloc(void) {
     ByteInput* byte_input = malloc(sizeof(ByteInput));
     byte_input->view = view_alloc();
-    // KineticOS: portrait hex keypad
+    // KineticOS: portrait hex keypad, follows the launcher wide flag
     view_set_orientation(byte_input->view, ViewOrientationVertical);
+    view_set_adaptive(byte_input->view, true);
     view_set_context(byte_input->view, byte_input);
     view_allocate_model(byte_input->view, ViewModelTypeLocking, sizeof(ByteInputModel));
     view_set_draw_callback(byte_input->view, byte_input_view_draw_callback);

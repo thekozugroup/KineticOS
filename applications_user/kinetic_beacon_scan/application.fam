@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_beacon_scan",
+    name="Beacon Scan",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_beacon_scan_app",
+    requires=["gui", "bt", "storage"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait list of nearby BLE advertisers with name, address hash and RSSI.",
+    fap_icon="kinetic_beacon_scan_10px.png",
+)

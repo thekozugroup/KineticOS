@@ -8,6 +8,7 @@
 #include "../desktop_i.h"
 #include <desktop/desktop_settings.h>
 #include "../views/desktop_view_lock_menu.h"
+#include "../views/desktop_view_main.h"
 #include "desktop_scene.h"
 
 #define TAG "DesktopSceneLock"
@@ -26,6 +27,8 @@ void desktop_scene_lock_menu_on_enter(void* context) {
     desktop_lock_menu_set_stealth_mode_state(
         desktop->lock_menu, furi_hal_rtc_is_flag_set(FuriHalRtcFlagStealthMode));
     desktop_lock_menu_set_idx(desktop->lock_menu, 0);
+    desktop_lock_menu_set_horizontal(
+        desktop->lock_menu, desktop_main_is_horizontal(desktop->main_view));
 
     view_dispatcher_switch_to_view(desktop->view_dispatcher, DesktopViewIdLockMenu);
 }

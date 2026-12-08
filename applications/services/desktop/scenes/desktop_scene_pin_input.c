@@ -103,7 +103,7 @@ void desktop_scene_pin_input_on_enter(void* context) {
     desktop_view_pin_input_set_label_button(desktop->pin_input_view, "OK");
     desktop_view_pin_input_set_label_secondary(desktop->pin_input_view, 44, 25, "Enter PIN:");
     desktop_scene_pin_input_update_wrong_count(state, desktop);
-    desktop_view_pin_input_set_pin_position(desktop->pin_input_view, 64, 37);
+    desktop_view_pin_input_set_pin_position(desktop->pin_input_view, 32, 37);
     desktop_view_pin_input_reset_pin(desktop->pin_input_view);
 
     view_dispatcher_switch_to_view(desktop->view_dispatcher, DesktopViewIdPinInput);

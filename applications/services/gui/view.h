@@ -180,6 +180,24 @@ void view_set_context(View* view, void* context);
  */
 void view_set_orientation(View* view, ViewOrientation orientation);
 
+/** Mark a View as adaptive
+ *
+ * An adaptive View is shown horizontal while the global KineticOS wide flag is set,
+ * and with its stored orientation otherwise.
+ *
+ * @param      view      View instance
+ * @param      adaptive  true to follow the wide flag
+ */
+void view_set_adaptive(View* view, bool adaptive);
+
+/** Check whether a View is adaptive
+ *
+ * @param      view  View instance
+ *
+ * @return     true if the View follows the wide flag
+ */
+bool view_is_adaptive(const View* view);
+
 /** Allocate view model.
  *
  * @param      view  View instance

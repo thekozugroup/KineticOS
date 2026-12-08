@@ -757,6 +757,7 @@ TextInput* text_input_alloc(void) {
     text_input->view = view_alloc();
     view_set_context(text_input->view, text_input);
     view_set_orientation(text_input->view, ViewOrientationVertical);
+    view_set_adaptive(text_input->view, true);
     view_allocate_model(text_input->view, ViewModelTypeLocking, sizeof(TextInputModel));
     view_set_draw_callback(text_input->view, text_input_view_draw_callback);
     view_set_input_callback(text_input->view, text_input_view_input_callback);

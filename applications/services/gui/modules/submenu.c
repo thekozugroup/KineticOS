@@ -191,8 +191,9 @@ static bool submenu_view_input_callback(InputEvent* event, void* context) {
 Submenu* submenu_alloc(void) {
     Submenu* submenu = malloc(sizeof(Submenu));
     submenu->view = view_alloc();
-    // KineticOS: portrait list
+    // KineticOS: portrait list, follows the launcher wide flag
     view_set_orientation(submenu->view, ViewOrientationVertical);
+    view_set_adaptive(submenu->view, true);
     view_set_context(submenu->view, submenu);
     view_allocate_model(submenu->view, ViewModelTypeLocking, sizeof(SubmenuModel));
     view_set_draw_callback(submenu->view, submenu_view_draw_callback);

@@ -33,3 +33,11 @@ bool ble_spam_radio_start(
 /* Replace the advertising payload of the running beacon. Call with the app's
  * model locked. Returns false if the radio refused or stopped. */
 bool ble_spam_radio_update(const char* name, bool with_payload, uint32_t counter);
+
+/* Advertise a raw advertisement packet (the full 31-byte AD structure)
+ * built by ble_spam_protocol. Returns false if the radio refused. */
+bool ble_spam_radio_raw(const uint8_t* packet, uint8_t len, uint16_t interval_ms);
+
+/* Replace the running beacon's advertisement packet. Returns false if the
+ * radio refused or stopped. */
+bool ble_spam_radio_update_raw(const uint8_t* packet, uint8_t len);

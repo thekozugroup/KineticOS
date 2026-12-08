@@ -322,8 +322,9 @@ void variable_item_list_process_ok(VariableItemList* variable_item_list) {
 VariableItemList* variable_item_list_alloc(void) {
     VariableItemList* variable_item_list = malloc(sizeof(VariableItemList));
     variable_item_list->view = view_alloc();
-    // KineticOS: portrait settings list
+    // KineticOS: portrait settings list, follows the launcher wide flag
     view_set_orientation(variable_item_list->view, ViewOrientationVertical);
+    view_set_adaptive(variable_item_list->view, true);
     view_set_context(variable_item_list->view, variable_item_list);
     view_allocate_model(
         variable_item_list->view, ViewModelTypeLocking, sizeof(VariableItemListModel));

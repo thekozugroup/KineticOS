@@ -69,7 +69,7 @@ Licenses were read from each repository's GitHub metadata on 2026-12-01. Confirm
 
 ## Excluded
 
-Jammers, deauthentication tools, brute-force tools, fuzzers, and spam apps are out of scope. That excludes `subbrute`, `multi_fuzzer`, `esp8266_deauth`, `wifi_deauther`, `mousejacker`, and similar entries in the packs above. BLE Spam is handled as separate work and is not listed here.
+Jammers, deauthentication tools, brute-force tools, fuzzers, and spam apps are out of scope. That excludes `subbrute`, `multi_fuzzer`, `esp8266_deauth`, `wifi_deauther`, `mousejacker`, and similar entries in the packs above. BLE Spam is handled as separate work and is not listed here: the clean-room port in `applications_user/ble_spam` floods Apple Continuity, Google Fast Pair, Samsung EasySetup, Windows Swift Pair, and LoveSpouse popups, and the packet builders are written from public protocol notes rather than copied from any upstream source.
 
 ## Suggested order
 

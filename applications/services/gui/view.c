@@ -3,6 +3,7 @@
 View* view_alloc(void) {
     View* view = malloc(sizeof(View));
     view->orientation = ViewOrientationHorizontal;
+    view->adaptive = false;
     return view;
 }
 
@@ -65,6 +66,16 @@ void view_set_context(View* view, void* context) {
 void view_set_orientation(View* view, ViewOrientation orientation) {
     furi_check(view);
     view->orientation = orientation;
+}
+
+void view_set_adaptive(View* view, bool adaptive) {
+    furi_check(view);
+    view->adaptive = adaptive;
+}
+
+bool view_is_adaptive(const View* view) {
+    furi_check(view);
+    return view->adaptive;
 }
 
 void view_allocate_model(View* view, ViewModelType type, size_t size) {

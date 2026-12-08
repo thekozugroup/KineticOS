@@ -28,7 +28,7 @@ int32_t kinetic_portrait_header(Canvas* canvas, const char* title) {
         furi_string_free(scratch);
     }
     canvas_draw_line(
-        canvas, KINETIC_PORTRAIT_MARGIN, 15, KINETIC_PORTRAIT_WIDTH - KINETIC_PORTRAIT_MARGIN - 1, 15);
+        canvas, KINETIC_PORTRAIT_MARGIN, 15, canvas_width(canvas) - KINETIC_PORTRAIT_MARGIN - 1, 15);
     return KINETIC_PORTRAIT_CONTENT_Y;
 }
 
@@ -125,7 +125,7 @@ void kinetic_portrait_button(
     KineticPortraitButton button,
     const char* label) {
     const int32_t x = 2;
-    const int32_t width = KINETIC_PORTRAIT_WIDTH - 4;
+    const int32_t width = canvas_width(canvas) - 4;
     const int32_t height = KINETIC_PORTRAIT_BUTTON_H;
 
     canvas_set_color(canvas, ColorBlack);

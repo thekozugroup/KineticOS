@@ -48,6 +48,15 @@ void desktop_view_locked_set_look(
     view_commit_model(locked_view->view, update);
 }
 
+// Matches the launcher: wide lock screen when the launcher is wide. The view
+// dispatcher reads the orientation on the next switch, so call this before
+// switching to the lock view.
+void desktop_view_locked_set_horizontal(DesktopViewLocked* locked_view, bool horizontal) {
+    furi_assert(locked_view);
+    view_set_orientation(
+        locked_view->view, horizontal ? ViewOrientationHorizontal : ViewOrientationVertical);
+}
+
 void desktop_view_locked_set_callback(
     DesktopViewLocked* locked_view,
     DesktopViewLockedCallback callback,

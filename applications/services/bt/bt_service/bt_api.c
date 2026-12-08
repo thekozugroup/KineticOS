@@ -49,6 +49,13 @@ void bt_set_status_changed_callback(Bt* bt, BtStatusChangedCallback callback, vo
     bt->status_changed_ctx = context;
 }
 
+void bt_set_scan_result_callback(Bt* bt, BtScanResultCallback callback, void* context) {
+    furi_check(bt);
+
+    bt->scan_result_cb = callback;
+    bt->scan_result_ctx = context;
+}
+
 void bt_forget_bonded_devices(Bt* bt) {
     furi_check(bt);
     BtMessage message = {.type = BtMessageTypeForgetBondedDevices};

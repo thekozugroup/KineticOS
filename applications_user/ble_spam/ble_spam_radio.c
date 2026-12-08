@@ -132,3 +132,23 @@ bool ble_spam_radio_update(const char* name, bool with_payload, uint32_t counter
     if(len == 0) return false;
     return furi_hal_bt_extra_beacon_set_data(data, len);
 }
+
+bool ble_spam_radio_raw(const uint8_t* packet, uint8_t len, uint16_t interval_ms) {
+    furi_assert(packet);
+    if(len == 0 || len > EXTRA_BEACON_MAX_DATA_SIZE) return false;
+    if(!furi_hal_bt_is_alive()) return false;
+    ble_spam_radio_stop();
+
+    GapExtraBeaconConfig config;
+    if(!ble_spam_build_config(&config, interval_ms)) return false;
+    if(!furi_hal_bt_extra_beacon_set_config(&config)) return false;
+    if(!furi_hal_bt_extra_beacon_set_data(packet, len)) return false;
+    return furi_hal_bt_extra_beacon_start();
+}
+
+bool ble_spam_radio_update_raw(const uint8_t* packet, uint8_t len) {
+    furi_assert(packet);
+    if(!furi_hal_bt_extra_beacon_is_active()) return false;
+    if(len == 0 || len > EXTRA_BEACON_MAX_DATA_SIZE) return false;
+    return furi_hal_bt_extra_beacon_set_data(packet, len);
+}

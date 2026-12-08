@@ -26,12 +26,21 @@ typedef enum {
     GapEventTypeUpdateMTU,
     GapEventTypeBeaconStart,
     GapEventTypeBeaconStop,
+    GapEventTypeScanResult,
 } GapEventType;
 
 typedef union {
     uint32_t pin_code;
     uint16_t max_packet_size;
+    const struct GapScanResult* scan_result;
 } GapEventData;
+
+typedef struct GapScanResult {
+    uint8_t address[6];
+    uint8_t rssi;
+    uint8_t data_len;
+    const uint8_t* data;
+} GapScanResult;
 
 typedef struct {
     GapEventType type;
@@ -100,6 +109,14 @@ bool gap_init(
 void gap_start_advertising(void);
 
 void gap_stop_advertising(void);
+
+/** Starts a passive BLE observation (scan). The copro delivers advertising
+ * reports as GapEventTypeScanResult events. Returns false when the radio is
+ * busy or the copro refused. */
+bool gap_start_observation(void);
+
+/** Stops a running observation. Returns false when none was running. */
+bool gap_stop_observation(void);
 
 GapState gap_get_state(void);
 

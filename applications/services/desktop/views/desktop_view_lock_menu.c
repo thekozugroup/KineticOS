@@ -54,8 +54,47 @@ void desktop_lock_menu_set_idx(DesktopLockMenuView* lock_menu, uint8_t idx) {
         lock_menu->view, DesktopLockMenuViewModel * model, { model->idx = idx; }, true);
 }
 
+static const char* desktop_lock_menu_row_label(const DesktopLockMenuViewModel* m, size_t i) {
+    if(i == DesktopLockMenuIndexLock) {
+        return "Lock";
+    } else if(i == DesktopLockMenuIndexStealth) {
+        return m->stealth_mode ? "Unmute" : "Mute";
+    } else if(i == DesktopLockMenuIndexDummy) { //-V547
+        return "Default Mode";
+    }
+    return NULL;
+}
+
+// Wide (128x64) layout, the same geometry as the wide launcher rows
+static void desktop_lock_menu_draw_wide(Canvas* canvas, const DesktopLockMenuViewModel* m) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 4, 12, AlignLeft, AlignBottom, "Lock");
+    canvas_draw_line(canvas, 4, 15, 123, 15);
+    canvas_set_font(canvas, FontSecondary);
+
+    const uint8_t count = desktop_lock_menu_visible_count(m);
+    for(size_t i = 0; i < count; ++i) {
+        const int32_t y = 17 + (int32_t)i * 13;
+        canvas_set_color(canvas, ColorBlack);
+        if(m->idx == i) {
+            canvas_draw_rbox(canvas, 3, y, 121, 12, 4);
+            canvas_set_color(canvas, ColorWhite);
+        }
+        const char* str = desktop_lock_menu_row_label(m, i);
+        if(str) //-V547
+            canvas_draw_str_aligned(canvas, 8, y + 6, AlignLeft, AlignCenter, str);
+    }
+}
+
 void desktop_lock_menu_draw_callback(Canvas* canvas, void* model) {
     DesktopLockMenuViewModel* m = model;
+
+    // Portrait canvas is 64 px wide, the wide layout is 128 px
+    if(canvas_width(canvas) > 64) {
+        desktop_lock_menu_draw_wide(canvas, m);
+        return;
+    }
 
     // KineticOS portrait kit: title + rule, pill rows, no door art
     canvas_set_color(canvas, ColorBlack);
@@ -66,19 +105,7 @@ void desktop_lock_menu_draw_callback(Canvas* canvas, void* model) {
 
     const uint8_t count = desktop_lock_menu_visible_count(m);
     for(size_t i = 0; i < count; ++i) {
-        const char* str = NULL;
-
-        if(i == DesktopLockMenuIndexLock) {
-            str = "Lock";
-        } else if(i == DesktopLockMenuIndexStealth) {
-            if(m->stealth_mode) {
-                str = "Unmute";
-            } else {
-                str = "Mute";
-            }
-        } else if(i == DesktopLockMenuIndexDummy) { //-V547
-            str = "Default Mode";
-        }
+        const char* str = desktop_lock_menu_row_label(m, i);
 
         const int32_t y = 22 + (int32_t)i * 16;
         if(m->idx == i) {
@@ -95,6 +122,12 @@ void desktop_lock_menu_draw_callback(Canvas* canvas, void* model) {
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_icon(canvas, 26, 116, &I_KineticActionNext_12x12);
     canvas_draw_icon(canvas, 49, 116, &I_KineticActionBack_12x12);
+}
+
+void desktop_lock_menu_set_horizontal(DesktopLockMenuView* lock_menu, bool horizontal) {
+    furi_assert(lock_menu);
+    view_set_orientation(
+        lock_menu->view, horizontal ? ViewOrientationHorizontal : ViewOrientationVertical);
 }
 
 View* desktop_lock_menu_get_view(DesktopLockMenuView* lock_menu) {

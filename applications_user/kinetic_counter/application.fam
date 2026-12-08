@@ -1,0 +1,13 @@
+App(
+    appid="kinetic_counter",
+    name="Counter",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="kinetic_counter_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version="0.1",
+    fap_author="KineticOS",
+    fap_description="Portrait tap counter with a large number. Hold Back to reset.",
+    fap_icon="kinetic_counter_10px.png",
+)

@@ -8,6 +8,7 @@
 #include "../helpers/pin_code.h"
 #include "../views/desktop_events.h"
 #include "../views/desktop_view_locked.h"
+#include "../views/desktop_view_main.h"
 #include "desktop_scene.h"
 #include "desktop_scene_locked.h"
 
@@ -53,6 +54,9 @@ void desktop_scene_locked_on_enter(void* context) {
     if(switch_to_timeout_scene) {
         scene_manager_next_scene(desktop->scene_manager, DesktopScenePinTimeout);
     } else {
+        // Lock screen follows the launcher orientation (portrait or wide)
+        desktop_view_locked_set_horizontal(
+            desktop->locked_view, desktop_main_is_horizontal(desktop->main_view));
         view_dispatcher_switch_to_view(desktop->view_dispatcher, DesktopViewIdLocked);
     }
 }

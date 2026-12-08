@@ -23,6 +23,7 @@ struct View {
     ViewCallback enter_callback;
     ViewCallback exit_callback;
     ViewOrientation orientation;
+    bool adaptive; /**< Follows the launcher wide flag, see kinetic_orientation.h */
 
     ViewUpdateCallback update_callback;
     void* update_callback_context;

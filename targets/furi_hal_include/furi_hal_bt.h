@@ -296,6 +296,19 @@ bool furi_hal_bt_extra_beacon_is_active(void);
  */
 const GapExtraBeaconConfig* furi_hal_bt_extra_beacon_get_config(void);
 
+/** Start a passive BLE scan. The copro delivers advertising reports through
+ * the GAP event callback as GapEventTypeScanResult.
+ *
+ * @return     true on success
+ */
+bool furi_hal_bt_start_observation(void);
+
+/** Stop a running BLE scan.
+ *
+ * @return     true on success
+ */
+bool furi_hal_bt_stop_observation(void);
+
 #ifdef __cplusplus
 }
 #endif

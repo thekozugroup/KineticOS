@@ -88,4 +88,6 @@ struct Bt {
     FuriEventFlag* api_event;
     BtStatusChangedCallback status_changed_cb;
     void* status_changed_ctx;
+    BtScanResultCallback scan_result_cb;
+    void* scan_result_ctx;
 };

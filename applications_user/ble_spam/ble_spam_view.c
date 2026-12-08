@@ -207,7 +207,7 @@ static void draw_intro(Canvas* canvas) {
     draw_wrapped(
         canvas,
         28,
-        "Rotates made-up names and Kinetic test payloads.\n\nKeep sessions short. The operator is responsible for being considerate.");
+        "Floods Bluetooth popups: Apple, Android, Samsung, Windows, and toys.\n\nKeep sessions short.");
     draw_footer(canvas, IconOpen);
 }
 
@@ -225,8 +225,9 @@ static void draw_menu(Canvas* canvas, const BleSpamApp* app) {
     draw_chip(canvas, chip);
 
     if(app->active) {
-        const char* name = (app->active_mode == BleSpamModePayloads) ? "Kinetic Test" :
-                                                                  ble_spam_names[app->name_idx];
+        const char* name = (app->active_mode == BleSpamModeHid) ?
+                               "Kinetic Test" :
+                               ble_spam_names[app->name_idx];
         draw_name(canvas, 18, name);
         canvas_draw_line(canvas, MARGIN, 40, SCREEN_W - MARGIN - 1, 40);
         canvas_set_font(canvas, FontSecondary);
@@ -236,20 +237,22 @@ static void draw_menu(Canvas* canvas, const BleSpamApp* app) {
     }
 
     canvas_set_font(canvas, FontSecondary);
-    const char* labels[BleSpamRowCount] = {
+    const char* labels[5] = {
         ble_spam_mode_label[BleSpamModeNames],
-        ble_spam_mode_label[BleSpamModePayloads],
-        ble_spam_mode_label[BleSpamModeBoth],
+        ble_spam_mode_label[BleSpamModeHid],
+        ble_spam_mode_label[BleSpamModeFlood],
         "Every",
+        "Target",
     };
     const char* interval = ble_spam_interval_label[app->settings.interval_idx];
-    const char* values[BleSpamRowCount] = {NULL, NULL, NULL, interval};
-    for(uint8_t i = 0; i < BleSpamRowCount; i++) {
+    const char* target = ble_spam_target_label[app->settings.target_idx];
+    const char* values[5] = {NULL, NULL, NULL, interval, target};
+    for(uint8_t i = 0; i < 5; i++) {
         draw_row(canvas, 22 + ROW_H * i, i == app->menu_cursor, labels[i], values[i]);
     }
 
     FooterIcon icon = IconOpen;
-    if(app->menu_cursor == BleSpamRowInterval) icon = IconChange;
+    if(app->menu_cursor == 3 || app->menu_cursor == 4) icon = IconChange;
     draw_footer(canvas, icon);
 }
 
@@ -300,25 +303,40 @@ static bool ble_spam_handle_input(BleSpamApp* app, const InputEvent* event, bool
 
     case BleSpamScreenMenu:
         if(move && (event->key == InputKeyUp || event->key == InputKeyDown)) {
-            app->menu_cursor = step(app->menu_cursor, BleSpamRowCount, event->key == InputKeyDown);
+            app->menu_cursor = step(app->menu_cursor, 5, event->key == InputKeyDown);
             return true;
         }
         if(press && event->key == InputKeyOk) {
             switch(app->menu_cursor) {
-            case BleSpamRowNames:
-            case BleSpamRowPayloads:
-            case BleSpamRowBoth: {
-                BleSpamMode mode = (BleSpamMode)app->menu_cursor;
+            case 0: { /* Spin Names */
                 app->name_idx = 0;
                 app->counter = 0;
-                ble_spam_app_start(app, mode);
+                ble_spam_app_start(app, BleSpamModeNames);
                 break;
             }
-            case BleSpamRowInterval:
+            case 1: { /* BT Device List */
+                app->name_idx = 0;
+                app->counter = 0;
+                ble_spam_app_start(app, BleSpamModeHid);
+                break;
+            }
+            case 2: { /* Flood Popups */
+                app->name_idx = 0;
+                app->counter = 0;
+                ble_spam_app_start(app, BleSpamModeFlood);
+                break;
+            }
+            case 3: { /* Every (interval) */
                 settings->interval_idx =
                     step(settings->interval_idx, BLE_SPAM_INTERVAL_COUNT, true);
                 *save = true;
                 break;
+            }
+            case 4: { /* Target */
+                settings->target_idx = step(settings->target_idx, BleSpamFloodCount, true);
+                *save = true;
+                break;
+            }
             default:
                 break;
             }
